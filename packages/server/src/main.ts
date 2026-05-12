@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+import { serve } from '@hono/node-server';
+import pino from 'pino';
+import { GraphStore } from '@codemap/core';
+import { loadConfig } from './config.js';
+import { indexRepoBootstrap } from './indexer/index.js';
+import { buildApp } from './api.js';
+
+const log = pino({ level: process.env.CODEMAP_LOG_LEVEL ?? 'info' });
+
+function parseArgs(argv: string[]): { workspace: string; port?: number } {
+  const out: { workspace?: string; port?: number } = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--workspace') out.workspace = argv[++i];
+    else if (a === '--port') out.port = Number(argv[++i]);
+  }
+  if (!out.workspace) {
+    console.error('usage: codemap-server --workspace <path-to-codemap.config.json> [--port N]');
+    process.exit(2);
+  }
+  return out as { workspace: string; port?: number };
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2));
+  const config = await loadConfig(args.workspace);
+  const port = args.port ?? config.port;
+
+  const store = new GraphStore();
+  for (const repo of config.repos) {
+    const t0 = Date.now();
+    const patch = await indexRepoBootstrap(repo);
+    store.applyPatch(patch);
+    log.info({
+      repo: repo.name,
+      files: patch.addedOrUpdated.files.length,
+      symbols: patch.addedOrUpdated.symbols.length,
+      ms: Date.now() - t0,
+    }, 'indexed repo');
+  }
+
+  const app = buildApp({ store, workspace: config.workspace });
+  serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
+    log.info({ port: info.port }, 'ready');
+    console.log('ready');
+  });
+}
+
+main().catch((err) => {
+  log.error({ err }, 'fatal');
+  process.exit(1);
+});

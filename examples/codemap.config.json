@@ -1,0 +1,11 @@
+{
+  "workspace": "codemap-demo",
+  "port": 7878,
+  "repos": [
+    {
+      "name": "mini",
+      "path": "FIXTURE_ABS_PATH",
+      "lang": "ts"
+    }
+  ]
+}
