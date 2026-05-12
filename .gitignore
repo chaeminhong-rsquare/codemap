@@ -4,4 +4,6 @@ dist
 *.log
 .codemap/
 .claude/tmp/
+coverage/
+*.tsbuildinfo
 
