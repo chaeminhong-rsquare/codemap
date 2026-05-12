@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest';
+import { GraphStore } from '../graph-store.js';
+import type { GraphPatch } from '../types.js';
+
+const samplePatch: GraphPatch = {
+  repo: 'manage',
+  addedOrUpdated: {
+    files: [{ repo: 'manage', path: 'src/user.ts', symbols: ['s1'] }],
+    symbols: [{
+      id: 's1', repo: 'manage', name: 'User', kind: 'class',
+      file: 'src/user.ts', line: 1, endLine: 10,
+    }],
+  },
+  removed: { files: [], symbols: [] },
+};
+
+describe('GraphStore', () => {
+  it('applies patch and returns symbol by id', () => {
+    const store = new GraphStore();
+    store.applyPatch(samplePatch);
+    expect(store.getSymbol('s1')?.name).toBe('User');
+    expect(store.getTree('manage')).toHaveLength(1);
+    expect(store.getTree('manage')[0]?.path).toBe('src/user.ts');
+  });
+
+  it('returns empty tree for unknown repo and undefined for unknown symbol', () => {
+    const store = new GraphStore();
+    expect(store.getTree('unknown')).toEqual([]);
+    expect(store.getSymbol('nope')).toBeUndefined();
+    expect(store.getAllRepos()).toEqual([]);
+  });
+
+  it('removes files and symbols on subsequent patch', () => {
+    const store = new GraphStore();
+    store.applyPatch(samplePatch);
+    store.applyPatch({
+      repo: 'manage',
+      addedOrUpdated: { files: [], symbols: [] },
+      removed: { files: ['src/user.ts'], symbols: ['s1'] },
+    });
+    expect(store.getSymbol('s1')).toBeUndefined();
+    expect(store.getTree('manage')).toEqual([]);
+  });
+});

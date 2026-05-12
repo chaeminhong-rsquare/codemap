@@ -1,0 +1,49 @@
+import type { GraphPatch, FileNode, CodeSymbol, SymbolId, RepoId } from './types.js';
+
+export class GraphStore {
+  private files = new Map<string, FileNode>();           // key: `${repo}#${path}`
+  private symbols = new Map<SymbolId, CodeSymbol>();
+  private byRepo = new Map<RepoId, Set<string>>();       // repo → file keys
+
+  applyPatch(patch: GraphPatch): void {
+    for (const path of patch.removed.files) {
+      const key = `${patch.repo}#${path}`;
+      this.files.delete(key);
+      this.byRepo.get(patch.repo)?.delete(key);
+    }
+    for (const id of patch.removed.symbols) {
+      this.symbols.delete(id);
+    }
+
+    if (!this.byRepo.has(patch.repo)) this.byRepo.set(patch.repo, new Set());
+    const repoFiles = this.byRepo.get(patch.repo)!;
+
+    for (const file of patch.addedOrUpdated.files) {
+      const key = `${patch.repo}#${file.path}`;
+      this.files.set(key, file);
+      repoFiles.add(key);
+    }
+    for (const sym of patch.addedOrUpdated.symbols) {
+      this.symbols.set(sym.id, sym);
+    }
+  }
+
+  getTree(repo: RepoId): FileNode[] {
+    const keys = this.byRepo.get(repo);
+    if (!keys) return [];
+    const out: FileNode[] = [];
+    for (const key of keys) {
+      const f = this.files.get(key);
+      if (f) out.push(f);
+    }
+    return out;
+  }
+
+  getSymbol(id: SymbolId): CodeSymbol | undefined {
+    return this.symbols.get(id);
+  }
+
+  getAllRepos(): RepoId[] {
+    return [...this.byRepo.keys()];
+  }
+}
