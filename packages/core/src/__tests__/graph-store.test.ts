@@ -41,4 +41,24 @@ describe('GraphStore', () => {
     expect(store.getSymbol('s1')).toBeUndefined();
     expect(store.getTree('manage')).toEqual([]);
   });
+
+  it('returns all symbols for a repo via getSymbolsByRepo', () => {
+    const store = new GraphStore();
+    store.applyPatch(samplePatch);
+    store.applyPatch({
+      repo: 'manage',
+      addedOrUpdated: {
+        files: [{ repo: 'manage', path: 'src/order.ts', symbols: ['s2'] }],
+        symbols: [{
+          id: 's2', repo: 'manage', name: 'Order', kind: 'class',
+          file: 'src/order.ts', line: 1, endLine: 5,
+        }],
+      },
+      removed: { files: [], symbols: [] },
+    });
+    const symbols = store.getSymbolsByRepo('manage');
+    const ids = symbols.map((s) => s.id).sort();
+    expect(ids).toEqual(['s1', 's2']);
+    expect(store.getSymbolsByRepo('unknown')).toEqual([]);
+  });
 });

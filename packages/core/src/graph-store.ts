@@ -46,4 +46,19 @@ export class GraphStore {
   getAllRepos(): RepoId[] {
     return [...this.byRepo.keys()];
   }
+
+  getSymbolsByRepo(repo: RepoId): CodeSymbol[] {
+    const keys = this.byRepo.get(repo);
+    if (!keys) return [];
+    const out: CodeSymbol[] = [];
+    for (const key of keys) {
+      const file = this.files.get(key);
+      if (!file) continue;
+      for (const symId of file.symbols) {
+        const sym = this.symbols.get(symId);
+        if (sym) out.push(sym);
+      }
+    }
+    return out;
+  }
 }
