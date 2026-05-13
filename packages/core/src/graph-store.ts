@@ -61,4 +61,10 @@ export class GraphStore {
     }
     return out;
   }
+
+  getSymbolIdsForFile(repo: RepoId, file: string): SymbolId[] {
+    const key = `${repo}#${file}`;
+    const f = this.files.get(key);
+    return f ? [...f.symbols] : [];
+  }
 }

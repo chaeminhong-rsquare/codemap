@@ -61,4 +61,12 @@ describe('GraphStore', () => {
     expect(ids).toEqual(['s1', 's2']);
     expect(store.getSymbolsByRepo('unknown')).toEqual([]);
   });
+
+  it('returns symbol ids for a file via getSymbolIdsForFile', () => {
+    const store = new GraphStore();
+    store.applyPatch(samplePatch);
+    expect(store.getSymbolIdsForFile('manage', 'src/user.ts')).toEqual(['s1']);
+    expect(store.getSymbolIdsForFile('manage', 'nope.ts')).toEqual([]);
+    expect(store.getSymbolIdsForFile('unknown', 'whatever.ts')).toEqual([]);
+  });
 });
