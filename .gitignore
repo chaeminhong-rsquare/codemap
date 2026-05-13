@@ -1,5 +1,8 @@
 node_modules
 dist
+# viewer dist is committed intentionally (served statically by daemon)
+!packages/viewer/dist/
+packages/viewer/dist-node/
 .DS_Store
 *.log
 .codemap/
