@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { serve } from '@hono/node-server';
 import pino from 'pino';
+import type { Server } from 'node:http';
 import { GraphStore } from '@codemap/core';
 import { loadConfig } from './config.js';
 import { indexRepoBootstrap } from './indexer/index.js';
+import { incrementalIndex } from './indexer/incremental.js';
 import { buildApp } from './api.js';
+import { Watcher } from './watcher.js';
+import { createBroadcaster } from './ws.js';
 
 const log = pino({ level: process.env.CODEMAP_LOG_LEVEL ?? 'info' });
 
@@ -41,10 +45,38 @@ async function main(): Promise<void> {
   }
 
   const app = buildApp({ store, workspace: config.workspace });
-  serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
+  const broadcaster = createBroadcaster();
+
+  const watcher = new Watcher({
+    debounceMs: 200,
+    onBatch: async (batch) => {
+      const repo = config.repos.find((r) => r.name === batch.repo);
+      if (!repo) return;
+      try {
+        const patch = await incrementalIndex(repo, store, batch.changed, batch.removed);
+        store.applyPatch(patch);
+        broadcaster.broadcast({ type: 'patch', patch });
+        log.info({
+          repo: batch.repo,
+          changed: batch.changed.length,
+          removed: batch.removed.length,
+          addedSymbols: patch.addedOrUpdated.symbols.length,
+          removedSymbols: patch.removed.symbols.length,
+        }, 'incremental patch');
+      } catch (err) {
+        log.error({ err, repo: batch.repo }, 'incremental index failed');
+      }
+    },
+  });
+  for (const repo of config.repos) {
+    await watcher.add({ name: repo.name, path: repo.path, lang: repo.lang, exclude: repo.exclude });
+  }
+
+  const server = serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
     log.info({ port: info.port }, 'ready');
     console.log('ready');
-  });
+  }) as Server;
+  broadcaster.attachTo(server, '/ws');
 }
 
 main().catch((err) => {
