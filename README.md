@@ -1,6 +1,6 @@
 # codemap
 
-멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M1 (server skeleton)** 단계입니다.
+멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M3 (Web Viewer)** 단계입니다.
 
 ## 요구사항
 
@@ -13,33 +13,36 @@
 pnpm install
 pnpm typecheck
 pnpm test
+pnpm --filter @codemap/viewer build
 ```
 
-## 서버 실행 (fixture 워크스페이스)
+## 서버 실행 + 뷰어 열기
 
 ```bash
-# fixture의 절대경로로 config 생성
+mkdir -p .codemap
 ABS=$(pwd)/fixtures/mini-ts
-sed "s|FIXTURE_ABS_PATH|$ABS|" examples/codemap.config.json > /tmp/codemap-demo.json
-
-# 서버 실행
-pnpm --filter @codemap/server exec tsx src/main.ts --workspace /tmp/codemap-demo.json
+sed "s|FIXTURE_ABS_PATH|$ABS|" examples/codemap.config.json > .codemap/demo.json
+pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/demo.json"
 ```
 
-다른 터미널에서:
+브라우저에서:
+- `http://127.0.0.1:7878/viewer/` — 트리 + 디테일 패널
+- `http://127.0.0.1:7878/healthz` — JSON 상태
+- `http://127.0.0.1:7878/api/tree?repo=mini` — 파일/심볼 JSON
 
+## 뷰어 개발 모드 (Vite dev server)
+
+서버를 띄운 채로 다른 터미널에서:
 ```bash
-curl http://127.0.0.1:7878/healthz
-curl 'http://127.0.0.1:7878/api/tree?repo=mini'
+pnpm --filter @codemap/viewer dev
 ```
+
+브라우저: `http://localhost:5173/viewer/`. Vite가 `/api/*`를 `127.0.0.1:7878`로 프록시합니다.
 
 ## 다음 단계
 
-다음 plan들이 추가될 예정:
-
 - M2 Watcher + 증분 인덱스
-- M3 Web Viewer
-- M4 CLI
+- M4 CLI (`codemap` 바이너리)
 - M5 MCP server
 - M6 Cross-repo linker
 - M7 배포/문서
