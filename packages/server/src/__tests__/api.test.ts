@@ -45,4 +45,20 @@ describe('HTTP API', () => {
     const res = await app.request('/api/tree');
     expect(res.status).toBe(400);
   });
+
+  it('GET /api/symbols?repo=manage returns seeded symbols', async () => {
+    const app = buildApp({ store: seededStore(), workspace: 'demo' });
+    const res = await app.request('/api/symbols?repo=manage');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { repo: string; symbols: Array<{ id: string; name: string }> };
+    expect(body.repo).toBe('manage');
+    expect(body.symbols).toHaveLength(1);
+    expect(body.symbols[0]?.name).toBe('User');
+  });
+
+  it('GET /api/symbols without repo returns 400', async () => {
+    const app = buildApp({ store: new GraphStore(), workspace: 'demo' });
+    const res = await app.request('/api/symbols');
+    expect(res.status).toBe(400);
+  });
 });

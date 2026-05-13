@@ -26,5 +26,12 @@ export function buildApp(deps: AppDeps) {
     return c.json({ repo, files });
   });
 
+  app.get('/api/symbols', (c) => {
+    const repo = c.req.query('repo');
+    if (!repo) return c.json({ error: 'missing query param: repo' }, 400);
+    const symbols = deps.store.getSymbolsByRepo(repo);
+    return c.json({ repo, symbols });
+  });
+
   return app;
 }
