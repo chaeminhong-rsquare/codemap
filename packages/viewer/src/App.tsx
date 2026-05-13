@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
-import type { CodeSymbol, FileNode } from './api.js';
+import type { CodeSymbol, FileNode, GraphPatch } from './api.js';
 import { Tree } from './components/Tree.js';
 import { Detail } from './components/Detail.js';
+import { useLivePatches } from './ws-client.js';
 
 const DEFAULT_REPO = new URLSearchParams(window.location.search).get('repo') ?? 'mini';
 
 export function App() {
   const [repo] = useState<string>(DEFAULT_REPO);
   const [files, setFiles] = useState<FileNode[] | null>(null);
-  const [symbols, setSymbols] = useState<CodeSymbol[] | null>(null);
+  const [symbols, setSymbols] = useState<Map<string, CodeSymbol> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -22,7 +23,9 @@ export function App() {
       .then(([t, s]) => {
         if (cancelled) return;
         setFiles(t.files);
-        setSymbols(s.symbols);
+        const m = new Map<string, CodeSymbol>();
+        for (const sym of s.symbols) m.set(sym.id, sym);
+        setSymbols(m);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -33,12 +36,28 @@ export function App() {
     };
   }, [repo]);
 
-  const symbolsById = useMemo(() => {
-    const m = new Map<string, CodeSymbol>();
-    for (const s of symbols ?? []) m.set(s.id, s);
-    return m;
-  }, [symbols]);
+  const onPatch = useCallback((patch: GraphPatch) => {
+    if (patch.repo !== repo) return;
+    setFiles((prev) => {
+      if (!prev) return prev;
+      const byPath = new Map<string, FileNode>();
+      for (const f of prev) byPath.set(f.path, f);
+      for (const path of patch.removed.files) byPath.delete(path);
+      for (const f of patch.addedOrUpdated.files) byPath.set(f.path, f);
+      return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
+    });
+    setSymbols((prev) => {
+      if (!prev) return prev;
+      const next = new Map(prev);
+      for (const id of patch.removed.symbols) next.delete(id);
+      for (const sym of patch.addedOrUpdated.symbols) next.set(sym.id, sym);
+      return next;
+    });
+  }, [repo]);
 
+  useLivePatches(onPatch);
+
+  const symbolsById = useMemo(() => symbols ?? new Map<string, CodeSymbol>(), [symbols]);
   const selected = selectedId ? (symbolsById.get(selectedId) ?? null) : null;
 
   return (

@@ -24,6 +24,18 @@ export interface SymbolsResponse {
   symbols: CodeSymbol[];
 }
 
+export interface GraphPatch {
+  repo: string;
+  addedOrUpdated: {
+    files: FileNode[];
+    symbols: CodeSymbol[];
+  };
+  removed: {
+    files: string[];
+    symbols: string[];
+  };
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
