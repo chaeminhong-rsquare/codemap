@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
 import { GraphStore } from '@codemap/core';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
 export interface AppDeps {
   store: GraphStore;
@@ -32,6 +35,16 @@ export function buildApp(deps: AppDeps) {
     const symbols = deps.store.getSymbolsByRepo(repo);
     return c.json({ repo, symbols });
   });
+
+  // Serve the built viewer at /viewer.
+  // From packages/server/src/api.ts (tsx/dev), viewer dist sits at ../../viewer/dist.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const viewerRoot = resolve(here, '..', '..', 'viewer', 'dist');
+  app.get('/viewer', (c) => c.redirect('/viewer/'));
+  app.use(
+    '/viewer/*',
+    serveStatic({ root: viewerRoot, rewriteRequestPath: (p) => p.replace(/^\/viewer/, '') }),
+  );
 
   return app;
 }
