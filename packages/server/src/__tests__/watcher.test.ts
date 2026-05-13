@@ -32,7 +32,8 @@ describe('Watcher', () => {
 
     events.length = 0;
     await writeFile(join(root, 'src', 'a.ts'), 'export const a = 2;');
-    await wait(200);
+    // chokidar awaitWriteFinish stability (100ms) + debounce (50ms) + slack.
+    await wait(400);
 
     expect(events.length).toBeGreaterThan(0);
     const last = events[events.length - 1]!;
@@ -52,7 +53,7 @@ describe('Watcher', () => {
     await writeFile(join(root, 'src', 'a.ts'), '1');
     await writeFile(join(root, 'src', 'a.ts'), '2');
     await writeFile(join(root, 'src', 'a.ts'), '3');
-    await wait(250);
+    await wait(400);
 
     // All three writes coalesce into one batch.
     expect(events.length).toBe(1);
@@ -68,7 +69,7 @@ describe('Watcher', () => {
 
     events.length = 0;
     await unlink(join(root, 'src', 'a.ts'));
-    await wait(200);
+    await wait(400);
 
     const removedPaths = events.flatMap((e) => e.removed);
     expect(removedPaths).toContain('src/a.ts');
