@@ -28,7 +28,8 @@ pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/
 브라우저에서:
 - `http://127.0.0.1:7878/viewer/` — 트리 + 디테일 패널
 - `http://127.0.0.1:7878/healthz` — JSON 상태
-- `http://127.0.0.1:7878/api/tree?repo=mini` — 파일/심볼 JSON
+- `http://127.0.0.1:7878/api/tree?repo=mini` — 파일/심볼 ID JSON
+- `http://127.0.0.1:7878/api/symbols?repo=mini` — 심볼 상세 JSON
 
 ## 뷰어 개발 모드 (Vite dev server)
 
