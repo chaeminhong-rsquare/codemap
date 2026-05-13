@@ -1,6 +1,6 @@
 # codemap
 
-멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M3 (Web Viewer)** 단계입니다.
+멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M2 (Live Watcher)** 단계입니다.
 
 ## 요구사항
 
@@ -26,10 +26,28 @@ pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/
 ```
 
 브라우저에서:
-- `http://127.0.0.1:7878/viewer/` — 트리 + 디테일 패널
+- `http://127.0.0.1:7878/viewer/?repo=mini` — 트리 + 디테일 패널 (파일 변경 시 자동 갱신)
 - `http://127.0.0.1:7878/healthz` — JSON 상태
 - `http://127.0.0.1:7878/api/tree?repo=mini` — 파일/심볼 ID JSON
 - `http://127.0.0.1:7878/api/symbols?repo=mini` — 심볼 상세 JSON
+- `ws://127.0.0.1:7878/ws` — 변경 이벤트 스트림 `{ type: 'patch', patch }`
+
+## 다른 레포 가리키기
+
+```bash
+cat > .codemap/<workspace>.json <<EOF
+{
+  "workspace": "<name>",
+  "port": 7878,
+  "repos": [
+    { "name": "<repo>", "path": "/abs/path/to/repo", "lang": "ts" }
+  ]
+}
+EOF
+
+pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/<workspace>.json"
+# 브라우저: http://127.0.0.1:7878/viewer/?repo=<repo>
+```
 
 ## 뷰어 개발 모드 (Vite dev server)
 
@@ -38,11 +56,10 @@ pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/
 pnpm --filter @codemap/viewer dev
 ```
 
-브라우저: `http://localhost:5173/viewer/`. Vite가 `/api/*`를 `127.0.0.1:7878`로 프록시합니다.
+브라우저: `http://localhost:5173/viewer/`. Vite가 `/api/*`와 `/ws`를 `127.0.0.1:7878`로 프록시합니다(`vite.config.ts` 참고).
 
 ## 다음 단계
 
-- M2 Watcher + 증분 인덱스
 - M4 CLI (`codemap` 바이너리)
 - M5 MCP server
 - M6 Cross-repo linker
