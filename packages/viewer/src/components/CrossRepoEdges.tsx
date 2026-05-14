@@ -6,7 +6,6 @@ interface Props {
 }
 
 export function CrossRepoEdges(props: Props) {
-  // Show edges where either side touches the selected symbol's file.
   const relevant = props.edges.filter(
     (e) => (e.fe.repo === props.symbol.repo && e.fe.file === props.symbol.file)
         || (e.be.repo === props.symbol.repo && e.be.file === props.symbol.file),
@@ -15,7 +14,11 @@ export function CrossRepoEdges(props: Props) {
 
   return (
     <section className="cross-repo" aria-label="cross-repo edges">
-      <h3>Cross-repo edges</h3>
+      <div className="section-head">
+        <h3>cross-repo edges</h3>
+        <span className="rule" />
+        <span className="meta">{relevant.length} link{relevant.length === 1 ? '' : 's'}</span>
+      </div>
       <ul>
         {relevant.map((e, i) => {
           const fromSelected = e.fe.repo === props.symbol.repo && e.fe.file === props.symbol.file;
@@ -26,10 +29,10 @@ export function CrossRepoEdges(props: Props) {
           return (
             <li key={`${i}-${e.fe.file}-${e.be.file}`}>
               <code>{left.repo}/{left.file}:{left.line}</code>
-              <span className="muted"> {arrow} </span>
-              <span className={`badge badge-method`}>{methodBadge}</span>{' '}
+              <span className="muted">{arrow}</span>
+              <span className={`badge badge-method`}>{methodBadge}</span>
               <code>{right.repo}/{right.file}:{right.line}</code>
-              <span className="muted"> · {e.fe.path}</span>
+              <span className="muted">· {e.fe.path}</span>
             </li>
           );
         })}

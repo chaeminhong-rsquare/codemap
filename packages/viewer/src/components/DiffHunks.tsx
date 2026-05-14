@@ -13,31 +13,59 @@ export function DiffHunks(props: Props) {
     : props.diffs;
   if (relevant.length === 0) return null;
 
+  const meta = props.symbol
+    ? null
+    : `${relevant.length} file${relevant.length === 1 ? '' : 's'}`;
+
   return (
     <section className="diff" aria-label="recent file diff">
-      <h3>{props.symbol ? 'Latest changes' : `Latest changes — ${relevant.length} file${relevant.length === 1 ? '' : 's'}`}</h3>
+      <div className="section-head">
+        <h3>latest changes</h3>
+        <span className="rule" />
+        {meta && <span className="meta">{meta}</span>}
+      </div>
       {relevant.map((d, di) => (
         <div className="diff-file" key={`${di}-${d.file}`}>
           {!props.symbol && (
             <div className="diff-file-header"><code>{d.repo}/{d.file}</code></div>
           )}
-          {d.hunks.map((h, hi) => (
-            <div className="diff-hunk" key={`${hi}-${h.newStart}`}>
-              <div className="diff-hunk-header" aria-hidden="true">
-                @@ -{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@
+          {d.hunks.map((h, hi) => {
+            let oldLine = h.oldStart;
+            let newLine = h.newStart;
+            return (
+              <div className="diff-hunk" key={`${hi}-${h.newStart}`}>
+                <div className="diff-hunk-header" aria-hidden="true">
+                  <span>@@ -{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@</span>
+                </div>
+                {h.lines.map((line, li) => {
+                  const first = line.charAt(0);
+                  const isAdd = first === '+';
+                  const isRem = first === '-';
+                  const cls = isAdd ? 'diff-add' : isRem ? 'diff-remove' : 'diff-ctx';
+                  const marker = isAdd ? '+' : isRem ? '−' : ' ';
+                  let showNo = '';
+                  if (isAdd) {
+                    showNo = String(newLine);
+                    newLine += 1;
+                  } else if (isRem) {
+                    showNo = String(oldLine);
+                    oldLine += 1;
+                  } else {
+                    showNo = String(newLine);
+                    oldLine += 1;
+                    newLine += 1;
+                  }
+                  return (
+                    <div className={`diff-line ${cls}`} key={li}>
+                      <span className="lineno">{showNo}</span>
+                      <span className="marker">{marker}</span>
+                      <span className="code">{line.slice(1)}</span>
+                    </div>
+                  );
+                })}
               </div>
-              {h.lines.map((line, li) => {
-                const cls = line.startsWith('+')
-                  ? 'diff-add'
-                  : line.startsWith('-')
-                  ? 'diff-remove'
-                  : 'diff-ctx';
-                return (
-                  <div className={`diff-line ${cls}`} key={li}>{line}</div>
-                );
-              })}
-            </div>
-          ))}
+            );
+          })}
         </div>
       ))}
     </section>

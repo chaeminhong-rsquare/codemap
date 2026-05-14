@@ -12,7 +12,7 @@ interface TreeProps {
 export function Tree(props: TreeProps) {
   return (
     <div className="tree" aria-label={`tree for ${props.repo}`}>
-      <div className="tree-repo">{props.repo}</div>
+      <div className="tree-repo">— {props.repo} —</div>
       <ul className="tree-files">
         {props.files.map((f) => (
           <FileRow
@@ -40,7 +40,8 @@ function FileRow(props: FileRowProps) {
   return (
     <li className="tree-file">
       <button className="tree-file-row" onClick={() => setOpen((v) => !v)}>
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span> {props.file.path}
+        <span className="chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="path">{props.file.path}</span>
       </button>
       {open && (
         <ul className="tree-symbols">
@@ -54,7 +55,8 @@ function FileRow(props: FileRowProps) {
                   className={`tree-symbol${active ? ' active' : ''}`}
                   onClick={() => props.onSelect(id)}
                 >
-                  <span className={`badge badge-${sym.kind}`}>{sym.kind}</span> {sym.name}
+                  <span className={`badge badge-${sym.kind}`}>{sym.kind}</span>
+                  <span className="sym-name">{sym.name}</span>
                 </button>
               </li>
             );
