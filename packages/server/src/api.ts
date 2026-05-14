@@ -83,6 +83,15 @@ export function buildApp(deps: AppDeps) {
     return c.json({ id: sym.id, file: sym.file, line: sym.line, endLine: sym.endLine, source: slice });
   });
 
+  app.get('/api/cross-repo', (c) => {
+    const repo = c.req.query('repo');
+    const all = deps.store.getEdges();
+    const edges = repo
+      ? all.filter((e) => e.fe.repo === repo || e.be.repo === repo)
+      : all;
+    return c.json({ edges });
+  });
+
   app.get('/viewer', (c) => c.redirect('/viewer/'));
   const here = dirname(fileURLToPath(import.meta.url));
   const viewerRoot = resolve(here, '..', '..', 'viewer', 'dist');

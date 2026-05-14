@@ -160,4 +160,31 @@ describe('HTTP API', () => {
     const res = await app.request('/api/source?id=s1');
     expect(res.status).toBe(503);
   });
+
+  it('GET /api/cross-repo returns the seeded edges', async () => {
+    const store = new GraphStore();
+    store.setEdges([
+      { fe: { repo: 'fe', file: 'a.ts', line: 1, path: '/x' }, be: { repo: 'be', file: 'A.kt', line: 2, path: '/x', method: 'GET' } },
+    ]);
+    const app = buildApp({ store, workspace: 'demo' });
+    const res = await app.request('/api/cross-repo');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { edges: Array<{ fe: { path: string }; be: { method: string } }> };
+    expect(body.edges).toHaveLength(1);
+    expect(body.edges[0]?.fe.path).toBe('/x');
+    expect(body.edges[0]?.be.method).toBe('GET');
+  });
+
+  it('GET /api/cross-repo?repo=NAME filters to edges touching that repo', async () => {
+    const store = new GraphStore();
+    store.setEdges([
+      { fe: { repo: 'fe1', file: 'a.ts', line: 1, path: '/a' }, be: { repo: 'be',  file: 'A.kt', line: 1, path: '/a', method: 'GET' } },
+      { fe: { repo: 'fe2', file: 'b.ts', line: 1, path: '/b' }, be: { repo: 'be',  file: 'B.kt', line: 1, path: '/b', method: 'POST' } },
+    ]);
+    const app = buildApp({ store, workspace: 'demo' });
+    const res = await app.request('/api/cross-repo?repo=fe1');
+    const body = (await res.json()) as { edges: Array<{ fe: { repo: string } }> };
+    expect(body.edges).toHaveLength(1);
+    expect(body.edges[0]?.fe.repo).toBe('fe1');
+  });
 });
