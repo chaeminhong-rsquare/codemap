@@ -58,3 +58,13 @@ body, html, #root { margin: 0; padding: 0; height: 100%; }
 .cross-repo ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .cross-repo li { font-size: 13px; line-height: 1.5; word-break: break-all; }
 .cross-repo .badge-method { background: #475569; }
+
+.diff { margin-top: 24px; }
+.diff h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.diff-file { display: flex; flex-direction: column; gap: 8px; }
+.diff-hunk { margin: 0; padding: 6px 0; background: #f9fafb; border: 1px solid var(--border); border-radius: 4px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; }
+.diff-hunk-header { color: #6b7280; padding: 0 8px 4px; border-bottom: 1px dashed var(--border); margin-bottom: 4px; }
+.diff-line { padding: 0 8px; white-space: pre; }
+.diff-add { background: #ecfdf5; color: #047857; }
+.diff-remove { background: #fef2f2; color: #b91c1c; }
+.diff-ctx { color: var(--muted); }
