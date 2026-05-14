@@ -1,9 +1,10 @@
-import type { GraphPatch, FileNode, CodeSymbol, SymbolId, RepoId } from './types.js';
+import type { GraphPatch, FileNode, CodeSymbol, SymbolId, RepoId, CrossRepoEdge } from './types.js';
 
 export class GraphStore {
   private files = new Map<string, FileNode>();           // key: `${repo}#${path}`
   private symbols = new Map<SymbolId, CodeSymbol>();
   private byRepo = new Map<RepoId, Set<string>>();       // repo → file keys
+  private edges: CrossRepoEdge[] = [];
 
   applyPatch(patch: GraphPatch): void {
     for (const path of patch.removed.files) {
@@ -79,5 +80,13 @@ export class GraphStore {
       }
     }
     return out;
+  }
+
+  setEdges(edges: CrossRepoEdge[]): void {
+    this.edges = edges.slice();
+  }
+
+  getEdges(): CrossRepoEdge[] {
+    return this.edges.slice();
   }
 }

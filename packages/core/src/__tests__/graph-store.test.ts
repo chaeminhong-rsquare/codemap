@@ -88,4 +88,20 @@ describe('GraphStore', () => {
     const limited = store.findByName('user', 1);
     expect(limited.length).toBe(1);
   });
+
+  it('stores and returns cross-repo edges via setEdges/getEdges', () => {
+    const store = new GraphStore();
+    expect(store.getEdges()).toEqual([]);
+    const edges = [
+      {
+        fe: { repo: 'fe', file: 'src/u.ts', line: 1, path: '/api/users' },
+        be: { repo: 'be', file: 'src/U.kt', line: 4, path: '/api/users', method: 'GET' },
+      },
+    ];
+    store.setEdges(edges);
+    expect(store.getEdges()).toHaveLength(1);
+    expect(store.getEdges()[0]?.be.method).toBe('GET');
+    store.setEdges([]);
+    expect(store.getEdges()).toEqual([]);
+  });
 });

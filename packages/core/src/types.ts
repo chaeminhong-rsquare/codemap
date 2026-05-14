@@ -30,3 +30,8 @@ export interface GraphPatch {
     symbols: SymbolId[];
   };
 }
+
+export interface CrossRepoEdge {
+  fe: { repo: string; file: string; line: number; path: string };
+  be: { repo: string; file: string; line: number; path: string; method: string };
+}
