@@ -2,10 +2,14 @@
 import { serve } from '@hono/node-server';
 import pino from 'pino';
 import type { Server } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { GraphStore } from '@codemap/core';
 import { loadConfig } from './config.js';
 import { indexRepoBootstrap } from './indexer/index.js';
 import { incrementalIndex } from './indexer/incremental.js';
+import { walkRepo } from './indexer/walk.js';
+import { findCrossRepoEdges, type RawFile } from './cross-repo.js';
 import { buildApp } from './api.js';
 import { Watcher } from './watcher.js';
 import { createBroadcaster } from './ws.js';
@@ -26,6 +30,22 @@ function parseArgs(argv: string[]): { workspace: string; port?: number } {
   return out as { workspace: string; port?: number };
 }
 
+async function loadRawFiles(config: Awaited<ReturnType<typeof loadConfig>>): Promise<RawFile[]> {
+  const out: RawFile[] = [];
+  for (const repo of config.repos) {
+    const paths = await walkRepo(repo.path, repo.lang, { include: repo.include, exclude: repo.exclude });
+    for (const rel of paths) {
+      try {
+        const source = await readFile(join(repo.path, rel), 'utf8');
+        out.push({ repo: repo.name, file: rel, lang: repo.lang, source });
+      } catch {
+        // skip unreadable files
+      }
+    }
+  }
+  return out;
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const config = await loadConfig(args.workspace);
@@ -43,6 +63,12 @@ async function main(): Promise<void> {
       ms: Date.now() - t0,
     }, 'indexed repo');
   }
+
+  // Cross-repo linker — fold in BE↔FE edges.
+  const rawFiles = await loadRawFiles(config);
+  const edges = findCrossRepoEdges(rawFiles);
+  store.setEdges(edges);
+  log.info({ edges: edges.length }, 'cross-repo linker');
 
   const broadcaster = createBroadcaster();
   const app = buildApp({
@@ -68,6 +94,10 @@ async function main(): Promise<void> {
           addedSymbols: patch.addedOrUpdated.symbols.length,
           removedSymbols: patch.removed.symbols.length,
         }, 'incremental patch');
+        // Recompute cross-repo edges on every batch (cheap for v1 workspaces).
+        const refreshed = findCrossRepoEdges(await loadRawFiles(config));
+        store.setEdges(refreshed);
+        log.info({ edges: refreshed.length }, 'cross-repo refresh');
       } catch (err) {
         log.error({ err, repo: batch.repo }, 'incremental index failed');
       }
