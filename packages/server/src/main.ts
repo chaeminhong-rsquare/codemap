@@ -44,8 +44,12 @@ async function main(): Promise<void> {
     }, 'indexed repo');
   }
 
-  const app = buildApp({ store, workspace: config.workspace });
   const broadcaster = createBroadcaster();
+  const app = buildApp({
+    store,
+    workspace: config.workspace,
+    broadcast: (msg) => broadcaster.broadcast(msg),
+  });
 
   const watcher = new Watcher({
     debounceMs: 200,

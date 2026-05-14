@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { GraphStore } from '@codemap/core';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { GraphStore } from '@codemap/core';
 
 export interface AppDeps {
   store: GraphStore;
   workspace: string;
+  broadcast?: (message: unknown) => void;
 }
 
 export function buildApp(deps: AppDeps) {
@@ -36,11 +37,27 @@ export function buildApp(deps: AppDeps) {
     return c.json({ repo, symbols });
   });
 
-  // Serve the built viewer at /viewer.
-  // From packages/server/src/api.ts (tsx/dev), viewer dist sits at ../../viewer/dist.
+  app.post('/api/focus', async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'invalid json body' }, 400);
+    }
+    const query = (body as { query?: unknown }).query;
+    if (typeof query !== 'string' || query.length === 0) {
+      return c.json({ error: 'missing or empty body field: query' }, 400);
+    }
+    const candidates = deps.store.findByName(query, 50);
+    if (candidates.length > 0 && deps.broadcast) {
+      deps.broadcast({ type: 'focus', candidates });
+    }
+    return c.json({ query, candidates });
+  });
+
+  app.get('/viewer', (c) => c.redirect('/viewer/'));
   const here = dirname(fileURLToPath(import.meta.url));
   const viewerRoot = resolve(here, '..', '..', 'viewer', 'dist');
-  app.get('/viewer', (c) => c.redirect('/viewer/'));
   app.use(
     '/viewer/*',
     serveStatic({ root: viewerRoot, rewriteRequestPath: (p) => p.replace(/^\/viewer/, '') }),

@@ -69,4 +69,23 @@ describe('GraphStore', () => {
     expect(store.getSymbolIdsForFile('manage', 'nope.ts')).toEqual([]);
     expect(store.getSymbolIdsForFile('unknown', 'whatever.ts')).toEqual([]);
   });
+
+  it('findByName matches case-insensitive substring across repos', () => {
+    const store = new GraphStore();
+    store.applyPatch(samplePatch);
+    store.applyPatch({
+      repo: 'mvn',
+      addedOrUpdated: {
+        files: [{ repo: 'mvn', path: 'src/order.ts', symbols: ['s2'] }],
+        symbols: [{ id: 's2', repo: 'mvn', name: 'OrderUser', kind: 'class', file: 'src/order.ts', line: 1, endLine: 2 }],
+      },
+      removed: { files: [], symbols: [] },
+    });
+    const found = store.findByName('user', 10);
+    expect(found.map((s) => s.name).sort()).toEqual(['OrderUser', 'User']);
+    expect(store.findByName('nope', 10)).toEqual([]);
+    // limit caps results
+    const limited = store.findByName('user', 1);
+    expect(limited.length).toBe(1);
+  });
 });

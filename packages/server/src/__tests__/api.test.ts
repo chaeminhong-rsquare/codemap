@@ -61,4 +61,52 @@ describe('HTTP API', () => {
     const res = await app.request('/api/symbols');
     expect(res.status).toBe(400);
   });
+
+  it('POST /api/focus returns matching candidates and broadcasts', async () => {
+    const broadcasts: unknown[] = [];
+    const app = buildApp({
+      store: seededStore(),
+      workspace: 'demo',
+      broadcast: (msg) => { broadcasts.push(msg); },
+    });
+    const res = await app.request('/api/focus', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'user' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { query: string; candidates: Array<{ name: string }> };
+    expect(body.query).toBe('user');
+    expect(body.candidates[0]?.name).toBe('User');
+    expect(broadcasts).toHaveLength(1);
+    const msg = broadcasts[0] as { type: string; candidates: unknown[] };
+    expect(msg.type).toBe('focus');
+    expect(msg.candidates).toHaveLength(1);
+  });
+
+  it('POST /api/focus rejects missing query with 400', async () => {
+    const app = buildApp({ store: seededStore(), workspace: 'demo', broadcast: () => {} });
+    const res = await app.request('/api/focus', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('POST /api/focus does not broadcast when no candidates match', async () => {
+    const broadcasts: unknown[] = [];
+    const app = buildApp({
+      store: seededStore(),
+      workspace: 'demo',
+      broadcast: (msg) => { broadcasts.push(msg); },
+    });
+    const res = await app.request('/api/focus', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'zzzzz' }),
+    });
+    expect(res.status).toBe(200);
+    expect(broadcasts).toEqual([]);
+  });
 });

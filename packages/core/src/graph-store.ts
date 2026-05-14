@@ -67,4 +67,17 @@ export class GraphStore {
     const f = this.files.get(key);
     return f ? [...f.symbols] : [];
   }
+
+  findByName(query: string, limit = 50): CodeSymbol[] {
+    if (query.length === 0) return [];
+    const needle = query.toLowerCase();
+    const out: CodeSymbol[] = [];
+    for (const sym of this.symbols.values()) {
+      if (sym.name.toLowerCase().includes(needle)) {
+        out.push(sym);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
 }
