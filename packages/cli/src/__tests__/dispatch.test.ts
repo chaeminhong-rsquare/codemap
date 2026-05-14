@@ -44,4 +44,10 @@ describe('runCli', () => {
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('unknown command: weird');
   });
+
+  it('accepts --port before the subcommand', async () => {
+    const r = await runCli(['--port', '9999', 'status'], makeClient());
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('workspace=demo');
+  });
 });

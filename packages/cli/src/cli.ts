@@ -40,17 +40,19 @@ function stripGlobalArgs(args: readonly string[]): string[] {
 }
 
 export async function runCli(argv: readonly string[], client?: Client): Promise<CommandResult> {
-  const [first, ...rest] = argv;
+  // Global flags (--port) may appear anywhere — strip them before dispatch so
+  // `codemap --port 9999 status` and `codemap status --port 9999` are equivalent.
+  const port = resolvePort(argv);
+  const cleaned = stripGlobalArgs(argv);
+  const [first, ...rest] = cleaned;
   if (!first || first === '--help' || first === '-h') {
     return { stdout: HELP, code: 0 };
   }
-  const port = resolvePort(rest);
   const c = client ?? createClient({ baseUrl: `http://127.0.0.1:${port}` });
-  const cleaned = stripGlobalArgs(rest);
   switch (first) {
-    case 'status': return statusCommand(c, cleaned);
-    case 'ls':     return lsCommand(c, cleaned);
-    case 'goto':   return gotoCommand(c, cleaned);
+    case 'status': return statusCommand(c, rest);
+    case 'ls':     return lsCommand(c, rest);
+    case 'goto':   return gotoCommand(c, rest);
     default:
       return { stdout: '', stderr: `unknown command: ${first}\n${HELP}`, code: 2 };
   }
