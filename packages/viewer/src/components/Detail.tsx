@@ -9,10 +9,20 @@ interface DetailProps {
 }
 
 export function Detail(props: DetailProps) {
+  // No symbol selected → fall back to a workspace-wide "latest changes" feed
+  // (so the panel always shows what's happening as files are edited).
   if (!props.symbol) {
+    if (props.diffs.length === 0) {
+      return (
+        <div className="detail detail-empty" role="status">
+          선택된 심볼이 없습니다. 좌측 트리에서 항목을 클릭하세요.
+        </div>
+      );
+    }
     return (
-      <div className="detail detail-empty" role="status">
-        선택된 심볼이 없습니다. 좌측 트리에서 항목을 클릭하세요.
+      <div className="detail">
+        <h2 className="muted">Workspace activity</h2>
+        <DiffHunks symbol={null} diffs={props.diffs} />
       </div>
     );
   }

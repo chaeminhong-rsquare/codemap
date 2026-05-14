@@ -63,6 +63,22 @@ export function App() {
         for (const d of incomingDiffs) byKey.set(`${d.repo}#${d.file}`, d);
         return [...byKey.values()];
       });
+      // Auto-follow CC's edits: jump selection to the first symbol in the
+      // first changed file of this repo, so the Detail panel always shows
+      // what was just modified.
+      const firstInRepo = incomingDiffs.find((d) => d.repo === repo);
+      if (firstInRepo) {
+        setSymbols((curSyms) => {
+          const map = curSyms ?? new Map<string, CodeSymbol>();
+          for (const sym of map.values()) {
+            if (sym.repo === firstInRepo.repo && sym.file === firstInRepo.file) {
+              setSelectedId(sym.id);
+              break;
+            }
+          }
+          return curSyms;
+        });
+      }
     }
   }, [repo]);
 
