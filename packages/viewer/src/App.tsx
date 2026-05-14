@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
-import type { CodeSymbol, FileNode, GraphPatch, CrossRepoEdge } from './api.js';
+import type { CodeSymbol, FileNode, GraphPatch, CrossRepoEdge, FileDiff } from './api.js';
 import { Tree } from './components/Tree.js';
 import { Detail } from './components/Detail.js';
 import { useLivePatches } from './ws-client.js';
@@ -14,6 +14,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [edges, setEdges] = useState<CrossRepoEdge[]>([]);
+  const [diffs, setDiffs] = useState<FileDiff[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +39,7 @@ export function App() {
     };
   }, [repo]);
 
-  const onPatch = useCallback((patch: GraphPatch) => {
+  const onPatch = useCallback((patch: GraphPatch, incomingDiffs: FileDiff[]) => {
     if (patch.repo !== repo) return;
     setFiles((prev) => {
       if (!prev) return prev;
@@ -55,6 +56,14 @@ export function App() {
       for (const sym of patch.addedOrUpdated.symbols) next.set(sym.id, sym);
       return next;
     });
+    if (incomingDiffs.length > 0) {
+      setDiffs((prev) => {
+        const byKey = new Map<string, FileDiff>();
+        for (const d of prev) byKey.set(`${d.repo}#${d.file}`, d);
+        for (const d of incomingDiffs) byKey.set(`${d.repo}#${d.file}`, d);
+        return [...byKey.values()];
+      });
+    }
   }, [repo]);
 
   useLivePatches({
@@ -89,7 +98,7 @@ export function App() {
           )}
         </aside>
         <section className="pane pane-detail">
-          <Detail symbol={selected} edges={edges} />
+          <Detail symbol={selected} edges={edges} diffs={diffs} />
         </section>
       </main>
     </div>

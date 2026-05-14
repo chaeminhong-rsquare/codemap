@@ -1,9 +1,11 @@
-import type { CodeSymbol, CrossRepoEdge } from '../api.js';
+import type { CodeSymbol, CrossRepoEdge, FileDiff } from '../api.js';
 import { CrossRepoEdges } from './CrossRepoEdges.js';
+import { DiffHunks } from './DiffHunks.js';
 
 interface DetailProps {
   symbol: CodeSymbol | null;
   edges: CrossRepoEdge[];
+  diffs: FileDiff[];
 }
 
 export function Detail(props: DetailProps) {
@@ -31,6 +33,7 @@ export function Detail(props: DetailProps) {
         <dd><code className="symbol-id">{s.id}</code></dd>
       </dl>
       <CrossRepoEdges symbol={s} edges={props.edges} />
+      <DiffHunks symbol={s} diffs={props.diffs} />
     </div>
   );
 }
