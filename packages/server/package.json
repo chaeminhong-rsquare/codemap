@@ -22,11 +22,13 @@
     "tree-sitter-kotlin": "^0.3.0",
     "tinyglobby": "^0.2.0",
     "chokidar": "^3.6.0",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "diff": "^5.2.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
     "@types/node": "^20.14.0",
-    "@types/ws": "^8.5.10"
+    "@types/ws": "^8.5.10",
+    "@types/diff": "^5.2.0"
   }
 }

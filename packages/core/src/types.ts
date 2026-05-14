@@ -35,3 +35,17 @@ export interface CrossRepoEdge {
   fe: { repo: string; file: string; line: number; path: string };
   be: { repo: string; file: string; line: number; path: string; method: string };
 }
+
+export interface DiffHunk {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: string[];  // each line prefixed with ' '/'+'/'-'
+}
+
+export interface FileDiff {
+  repo: string;
+  file: string;
+  hunks: DiffHunk[];
+}
