@@ -109,4 +109,47 @@ describe('HTTP API', () => {
     expect(res.status).toBe(200);
     expect(broadcasts).toEqual([]);
   });
+
+  it('GET /api/source?id=ID returns the symbol source slice', async () => {
+    const store = seededStore();
+    const app = buildApp({
+      store,
+      workspace: 'demo',
+      getRepoPath: (name) => (name === 'manage' ? new URL('../../../../fixtures/mini-ts', import.meta.url).pathname : undefined),
+    });
+    // The seeded symbol 's1' is for repo='manage' path='src/user.ts'. We override
+    // its line range to point at the fixture's class.
+    store.applyPatch({
+      repo: 'manage',
+      addedOrUpdated: {
+        files: [{ repo: 'manage', path: 'src/user.ts', symbols: ['s1'] }],
+        symbols: [{
+          id: 's1', repo: 'manage', name: 'User', kind: 'class',
+          file: 'src/user.ts', line: 1, endLine: 7,
+        }],
+      },
+      removed: { files: [], symbols: [] },
+    });
+    const res = await app.request('/api/source?id=s1');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { id: string; file: string; line: number; endLine: number; source: string };
+    expect(body.id).toBe('s1');
+    expect(body.file).toBe('src/user.ts');
+    expect(body.line).toBe(1);
+    expect(body.endLine).toBe(7);
+    expect(body.source).toContain('export class User');
+    expect(body.source).toContain('greet()');
+  });
+
+  it('GET /api/source rejects missing id with 400', async () => {
+    const app = buildApp({ store: seededStore(), workspace: 'demo', getRepoPath: () => undefined });
+    const res = await app.request('/api/source');
+    expect(res.status).toBe(400);
+  });
+
+  it('GET /api/source returns 404 when symbol unknown', async () => {
+    const app = buildApp({ store: seededStore(), workspace: 'demo', getRepoPath: () => '/tmp/x' });
+    const res = await app.request('/api/source?id=does-not-exist');
+    expect(res.status).toBe(404);
+  });
 });

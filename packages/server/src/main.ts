@@ -49,6 +49,7 @@ async function main(): Promise<void> {
     store,
     workspace: config.workspace,
     broadcast: (msg) => broadcaster.broadcast(msg),
+    getRepoPath: (name) => config.repos.find((r) => r.name === name)?.path,
   });
 
   const watcher = new Watcher({

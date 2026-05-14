@@ -1,13 +1,15 @@
 import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { GraphStore } from '@codemap/core';
 
 export interface AppDeps {
   store: GraphStore;
   workspace: string;
   broadcast?: (message: unknown) => void;
+  getRepoPath?: (repo: string) => string | undefined;
 }
 
 export function buildApp(deps: AppDeps) {
@@ -53,6 +55,32 @@ export function buildApp(deps: AppDeps) {
       deps.broadcast({ type: 'focus', candidates });
     }
     return c.json({ query, candidates });
+  });
+
+  app.get('/api/source', async (c) => {
+    const id = c.req.query('id');
+    if (!id) return c.json({ error: 'missing query param: id' }, 400);
+    const sym = deps.store.getSymbol(id);
+    if (!sym) return c.json({ error: 'symbol not found' }, 404);
+    const repoPath = deps.getRepoPath?.(sym.repo);
+    if (!repoPath) return c.json({ error: 'repo path unavailable' }, 503);
+
+    // Resolve target file path, then ensure it stays within the repo root.
+    const repoRoot = resolve(repoPath);
+    const target = resolve(join(repoRoot, sym.file));
+    if (!target.startsWith(repoRoot + '/') && target !== repoRoot) {
+      return c.json({ error: 'path escapes repo root' }, 400);
+    }
+
+    let raw: string;
+    try {
+      raw = await readFile(target, 'utf8');
+    } catch (err) {
+      return c.json({ error: `failed to read source: ${(err as Error).message}` }, 500);
+    }
+    const lines = raw.split('\n');
+    const slice = lines.slice(sym.line - 1, sym.endLine).join('\n');
+    return c.json({ id: sym.id, file: sym.file, line: sym.line, endLine: sym.endLine, source: slice });
   });
 
   app.get('/viewer', (c) => c.redirect('/viewer/'));
