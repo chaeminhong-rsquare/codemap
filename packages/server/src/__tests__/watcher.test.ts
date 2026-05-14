@@ -74,4 +74,23 @@ describe('Watcher', () => {
     const removedPaths = events.flatMap((e) => e.removed);
     expect(removedPaths).toContain('src/a.ts');
   });
+
+  it('emits a batch when a non-code file (markdown) is modified', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'codemap-watch-md-'));
+    await mkdir(join(root, 'src'), { recursive: true });
+    await writeFile(join(root, 'README.md'), '# hi\n');
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 1;');
+
+    const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
+    await watcher.add({ name: 'r', path: root, lang: 'ts' });
+    await wait(300);
+
+    events.length = 0;
+    await writeFile(join(root, 'README.md'), '# hi there\n');
+    await wait(400);
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.flatMap((e) => e.changed)).toContain('README.md');
+  });
 });

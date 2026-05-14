@@ -29,11 +29,6 @@ const DEFAULT_EXCLUDE = [
   '**/.git/**',
 ];
 
-const LANG_GLOB: Record<'ts' | 'kotlin', RegExp> = {
-  ts: /\.tsx?$/,
-  kotlin: /\.kt$/,
-};
-
 export class Watcher {
   private debounceMs: number;
   private onBatch: (b: WatchBatch) => void | Promise<void>;
@@ -57,11 +52,7 @@ export class Watcher {
       awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 },
     });
 
-    const langRe = LANG_GLOB[repo.lang];
-    const isCode = (abs: string): boolean => langRe.test(abs);
-
     const enqueue = (abs: string, kind: 'changed' | 'removed'): void => {
-      if (!isCode(abs)) return;
       const rel = relative(repo.path, abs);
       if (rel.startsWith('..')) return;
       let entry = this.pending.get(repo.name);
