@@ -1,20 +1,34 @@
 import { useEffect, useRef } from 'react';
-import type { GraphPatch } from './api.js';
+import type { CodeSymbol, GraphPatch } from './api.js';
 
-export interface LiveMessage {
+export interface PatchMessage {
   type: 'patch';
   patch: GraphPatch;
 }
 
+export interface FocusMessage {
+  type: 'focus';
+  candidates: CodeSymbol[];
+}
+
+type LiveMessage = PatchMessage | FocusMessage;
+
 function isLiveMessage(x: unknown): x is LiveMessage {
   if (typeof x !== 'object' || x === null) return false;
   const r = x as Record<string, unknown>;
-  return r.type === 'patch' && typeof r.patch === 'object' && r.patch !== null;
+  if (r.type === 'patch') return typeof r.patch === 'object' && r.patch !== null;
+  if (r.type === 'focus') return Array.isArray(r.candidates);
+  return false;
 }
 
-export function useLivePatches(onPatch: (patch: GraphPatch) => void): void {
-  const onPatchRef = useRef(onPatch);
-  onPatchRef.current = onPatch;
+export interface LiveHandlers {
+  onPatch: (patch: GraphPatch) => void;
+  onFocus?: (candidates: CodeSymbol[]) => void;
+}
+
+export function useLivePatches(handlers: LiveHandlers): void {
+  const ref = useRef(handlers);
+  ref.current = handlers;
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -25,13 +39,13 @@ export function useLivePatches(onPatch: (patch: GraphPatch) => void): void {
       if (closed) return;
       const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
       ws = new WebSocket(url);
-      ws.onopen = () => {
-        backoffMs = 500;
-      };
+      ws.onopen = () => { backoffMs = 500; };
       ws.onmessage = (ev) => {
         try {
           const parsed: unknown = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
-          if (isLiveMessage(parsed)) onPatchRef.current(parsed.patch);
+          if (!isLiveMessage(parsed)) return;
+          if (parsed.type === 'patch') ref.current.onPatch(parsed.patch);
+          else if (parsed.type === 'focus') ref.current.onFocus?.(parsed.candidates);
         } catch {
           // ignore malformed message
         }
@@ -42,9 +56,7 @@ export function useLivePatches(onPatch: (patch: GraphPatch) => void): void {
         backoffMs = Math.min(backoffMs * 2, 10000);
         setTimeout(connect, next);
       };
-      ws.onerror = () => {
-        // close handler will run; nothing to do here.
-      };
+      ws.onerror = () => { /* close handler will run */ };
     }
 
     connect();

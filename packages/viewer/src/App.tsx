@@ -55,7 +55,13 @@ export function App() {
     });
   }, [repo]);
 
-  useLivePatches(onPatch);
+  useLivePatches({
+    onPatch,
+    onFocus: (candidates) => {
+      const inThisRepo = candidates.filter((s) => s.repo === repo);
+      if (inThisRepo.length > 0) setSelectedId(inThisRepo[0]!.id);
+    },
+  });
 
   const symbolsById = useMemo(() => symbols ?? new Map<string, CodeSymbol>(), [symbols]);
   const selected = selectedId ? (symbolsById.get(selectedId) ?? null) : null;
