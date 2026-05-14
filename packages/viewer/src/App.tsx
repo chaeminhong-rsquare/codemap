@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
-import type { CodeSymbol, FileNode, GraphPatch } from './api.js';
+import type { CodeSymbol, FileNode, GraphPatch, CrossRepoEdge } from './api.js';
 import { Tree } from './components/Tree.js';
 import { Detail } from './components/Detail.js';
 import { useLivePatches } from './ws-client.js';
@@ -13,19 +13,21 @@ export function App() {
   const [symbols, setSymbols] = useState<Map<string, CodeSymbol> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [edges, setEdges] = useState<CrossRepoEdge[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
     setFiles(null);
     setSymbols(null);
-    Promise.all([api.tree(repo), api.symbols(repo)])
-      .then(([t, s]) => {
+    Promise.all([api.tree(repo), api.symbols(repo), api.crossRepo(repo)])
+      .then(([t, s, x]) => {
         if (cancelled) return;
         setFiles(t.files);
         const m = new Map<string, CodeSymbol>();
         for (const sym of s.symbols) m.set(sym.id, sym);
         setSymbols(m);
+        setEdges(x.edges);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -87,7 +89,7 @@ export function App() {
           )}
         </aside>
         <section className="pane pane-detail">
-          <Detail symbol={selected} />
+          <Detail symbol={selected} edges={edges} />
         </section>
       </main>
     </div>

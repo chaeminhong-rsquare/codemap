@@ -36,6 +36,15 @@ export interface GraphPatch {
   };
 }
 
+export interface CrossRepoEdge {
+  fe: { repo: string; file: string; line: number; path: string };
+  be: { repo: string; file: string; line: number; path: string; method: string };
+}
+
+export interface CrossRepoResponse {
+  edges: CrossRepoEdge[];
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
@@ -45,4 +54,5 @@ async function getJson<T>(url: string): Promise<T> {
 export const api = {
   tree: (repo: string) => getJson<TreeResponse>(`/api/tree?repo=${encodeURIComponent(repo)}`),
   symbols: (repo: string) => getJson<SymbolsResponse>(`/api/symbols?repo=${encodeURIComponent(repo)}`),
+  crossRepo: (repo: string) => getJson<CrossRepoResponse>(`/api/cross-repo?repo=${encodeURIComponent(repo)}`),
 };

@@ -1,7 +1,9 @@
-import type { CodeSymbol } from '../api.js';
+import type { CodeSymbol, CrossRepoEdge } from '../api.js';
+import { CrossRepoEdges } from './CrossRepoEdges.js';
 
 interface DetailProps {
   symbol: CodeSymbol | null;
+  edges: CrossRepoEdge[];
 }
 
 export function Detail(props: DetailProps) {
@@ -28,6 +30,7 @@ export function Detail(props: DetailProps) {
         <dt>id</dt>
         <dd><code className="symbol-id">{s.id}</code></dd>
       </dl>
+      <CrossRepoEdges symbol={s} edges={props.edges} />
     </div>
   );
 }
