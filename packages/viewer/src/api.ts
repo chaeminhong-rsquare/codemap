@@ -45,6 +45,20 @@ export interface CrossRepoResponse {
   edges: CrossRepoEdge[];
 }
 
+export interface DiffHunk {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: string[];
+}
+
+export interface FileDiff {
+  repo: string;
+  file: string;
+  hunks: DiffHunk[];
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);

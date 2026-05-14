@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { CodeSymbol, GraphPatch } from './api.js';
+import type { CodeSymbol, FileDiff, GraphPatch } from './api.js';
 
 export interface PatchMessage {
   type: 'patch';
   patch: GraphPatch;
+  diffs?: FileDiff[];
 }
 
 export interface FocusMessage {
@@ -22,7 +23,7 @@ function isLiveMessage(x: unknown): x is LiveMessage {
 }
 
 export interface LiveHandlers {
-  onPatch: (patch: GraphPatch) => void;
+  onPatch: (patch: GraphPatch, diffs: FileDiff[]) => void;
   onFocus?: (candidates: CodeSymbol[]) => void;
 }
 
@@ -44,7 +45,7 @@ export function useLivePatches(handlers: LiveHandlers): void {
         try {
           const parsed: unknown = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
           if (!isLiveMessage(parsed)) return;
-          if (parsed.type === 'patch') ref.current.onPatch(parsed.patch);
+          if (parsed.type === 'patch') ref.current.onPatch(parsed.patch, parsed.diffs ?? []);
           else if (parsed.type === 'focus') ref.current.onFocus?.(parsed.candidates);
         } catch {
           // ignore malformed message
@@ -56,7 +57,7 @@ export function useLivePatches(handlers: LiveHandlers): void {
         backoffMs = Math.min(backoffMs * 2, 10000);
         setTimeout(connect, next);
       };
-      ws.onerror = () => { /* close handler will run */ };
+      ws.onerror = () => { /* close handler runs */ };
     }
 
     connect();
