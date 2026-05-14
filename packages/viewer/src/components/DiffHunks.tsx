@@ -18,7 +18,7 @@ export function DiffHunks(props: Props) {
       {relevant.map((d, di) => (
         <div className="diff-file" key={`${di}-${d.file}`}>
           {d.hunks.map((h, hi) => (
-            <pre className="diff-hunk" key={`${hi}-${h.newStart}`}>
+            <div className="diff-hunk" key={`${hi}-${h.newStart}`}>
               <div className="diff-hunk-header" aria-hidden="true">
                 @@ -{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@
               </div>
@@ -32,7 +32,7 @@ export function DiffHunks(props: Props) {
                   <div className={`diff-line ${cls}`} key={li}>{line}</div>
                 );
               })}
-            </pre>
+            </div>
           ))}
         </div>
       ))}
