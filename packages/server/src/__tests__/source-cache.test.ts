@@ -30,4 +30,19 @@ describe('SourceCache', () => {
     ]);
     expect(c.rawFilesForRepo('missing', 'ts')).toEqual([]);
   });
+
+  it('rawFilesForRepo filters out files whose extension does not match the lang', () => {
+    const c = new SourceCache();
+    c.set('repo', 'src/u.ts', 'export const x = 1;');
+    c.set('repo', 'src/v.tsx', '<div/>');
+    c.set('repo', 'README.md', '# hi');
+    c.set('repo', 'package.json', '{}');
+    c.set('repo', 'A.kt', 'class A {}');
+
+    const ts = c.rawFilesForRepo('repo', 'ts').map((f) => f.file).sort();
+    expect(ts).toEqual(['src/u.ts', 'src/v.tsx']);
+
+    const kt = c.rawFilesForRepo('repo', 'kotlin').map((f) => f.file).sort();
+    expect(kt).toEqual(['A.kt']);
+  });
 });
