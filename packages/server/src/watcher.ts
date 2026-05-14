@@ -5,7 +5,6 @@ export interface WatchedRepo {
   name: string;
   path: string;
   lang: 'ts' | 'kotlin';
-  include?: string[];
   exclude?: string[];
 }
 
@@ -17,7 +16,10 @@ export interface WatchBatch {
 
 export interface WatcherOptions {
   debounceMs?: number;
-  onBatch: (batch: WatchBatch) => void;
+  // Async handlers are supported. Returned promises are awaited internally
+  // and any rejection is forwarded to console.error so it never escapes
+  // as an unhandled promise rejection.
+  onBatch: (batch: WatchBatch) => void | Promise<void>;
 }
 
 const DEFAULT_EXCLUDE = [
@@ -34,7 +36,7 @@ const LANG_GLOB: Record<'ts' | 'kotlin', RegExp> = {
 
 export class Watcher {
   private debounceMs: number;
-  private onBatch: (b: WatchBatch) => void;
+  private onBatch: (b: WatchBatch) => void | Promise<void>;
   private watchers = new Map<string, FSWatcher>();
   private rootByRepo = new Map<string, string>();
   private pending = new Map<string, { changed: Set<string>; removed: Set<string>; timer: NodeJS.Timeout | null }>();
@@ -101,7 +103,12 @@ export class Watcher {
       removed: [...entry.removed].sort(),
     };
     if (batch.changed.length === 0 && batch.removed.length === 0) return;
-    this.onBatch(batch);
+    Promise.resolve()
+      .then(() => this.onBatch(batch))
+      .catch((err: unknown) => {
+        // Never let an async onBatch rejection escape as an unhandled rejection.
+        console.error('[watcher] onBatch rejected:', err);
+      });
   }
 
   async close(): Promise<void> {

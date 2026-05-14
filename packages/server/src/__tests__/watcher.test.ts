@@ -26,7 +26,7 @@ describe('Watcher', () => {
   it('emits a changed batch after debounce', async () => {
     const root = await setupRepo();
     const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
-    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => events.push(b) });
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
     await watcher.add({ name: 'r', path: root, lang: 'ts' });
     await wait(200); // settle initial 'add' events
 
@@ -45,7 +45,7 @@ describe('Watcher', () => {
   it('groups rapid writes into one batch', async () => {
     const root = await setupRepo();
     const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
-    watcher = new Watcher({ debounceMs: 80, onBatch: (b) => events.push(b) });
+    watcher = new Watcher({ debounceMs: 80, onBatch: (b) => { events.push(b); } });
     await watcher.add({ name: 'r', path: root, lang: 'ts' });
     await wait(200);
 
@@ -63,7 +63,7 @@ describe('Watcher', () => {
   it('reports unlinks as removed', async () => {
     const root = await setupRepo();
     const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
-    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => events.push(b) });
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
     await watcher.add({ name: 'r', path: root, lang: 'ts' });
     await wait(200);
 
