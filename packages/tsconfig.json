@@ -4,6 +4,7 @@
     { "path": "core" },
     { "path": "server" },
     { "path": "viewer" },
-    { "path": "cli" }
+    { "path": "cli" },
+    { "path": "mcp" }
   ]
 }
