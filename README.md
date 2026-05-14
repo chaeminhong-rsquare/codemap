@@ -1,6 +1,6 @@
 # codemap
 
-멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M5 (MCP)** 단계입니다.
+멀티 레포 코드 지도 (CLI + 웹 뷰어 + MCP). 현재는 **M6 (Cross-repo)** 단계입니다.
 
 ## 요구사항
 
@@ -16,7 +16,7 @@ pnpm test
 pnpm --filter @codemap/viewer build
 ```
 
-## 서버 실행 + 뷰어 열기
+## 서버 실행 + 뷰어 열기 (단일 레포 데모)
 
 ```bash
 mkdir -p .codemap
@@ -25,81 +25,36 @@ sed "s|FIXTURE_ABS_PATH|$ABS|" examples/codemap.config.json > .codemap/demo.json
 pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/demo.json"
 ```
 
-브라우저:
-- `http://127.0.0.1:7878/viewer/?repo=mini` — 트리 + 디테일 패널 (파일 변경 시 자동 갱신, MCP/CLI focus 시 자동 점프)
-- `http://127.0.0.1:7878/healthz` — JSON 상태
-- `http://127.0.0.1:7878/api/tree?repo=mini` — 파일/심볼 ID JSON
-- `http://127.0.0.1:7878/api/symbols?repo=mini` — 심볼 상세 JSON
-- `POST http://127.0.0.1:7878/api/focus` `{"query":"..."}` — 매칭 심볼 검색 + WS focus broadcast
-- `http://127.0.0.1:7878/api/source?id=ID` — 해당 심볼의 정의 라인 범위 소스 슬라이스
-- `ws://127.0.0.1:7878/ws` — `{ type: 'patch'|'focus', ... }` 스트림
+브라우저: `http://127.0.0.1:7878/viewer/?repo=mini`
 
-## CLI
+## 서버 실행 + 뷰어 열기 (BE↔FE 데모)
 
 ```bash
-pnpm --filter @codemap/cli exec tsx src/cli.ts status
-pnpm --filter @codemap/cli exec tsx src/cli.ts ls --kind class
-pnpm --filter @codemap/cli exec tsx src/cli.ts goto User
-```
-
-## MCP (Claude Code)
-
-서버가 떠 있는 상태에서 Claude Code의 `.mcp.json`에 다음을 추가:
-
-```json
+mkdir -p .codemap
+cat > .codemap/pair.json <<EOF
 {
-  "mcpServers": {
-    "codemap": {
-      "command": "pnpm",
-      "args": [
-        "--filter", "@codemap/mcp",
-        "exec", "tsx", "src/main.ts"
-      ],
-      "cwd": "/absolute/path/to/codemap"
-    }
-  }
-}
-```
-
-(또는 빌드 후 `node packages/mcp/dist/main.js`)
-
-Claude Code를 재시작하면 `codemap` MCP 서버가 다음 도구를 노출합니다:
-
-| Tool | Args | 동작 |
-|------|------|------|
-| `view_symbol` | `{ query: string }` | 부분 매칭 심볼 N개 (최대 10) 위치 반환 + 뷰어 focus broadcast |
-| `goto_definition` | `{ query: string }` | 최상위 매칭 심볼의 정의 소스 코드 반환 + 뷰어 focus broadcast |
-
-`--port N` 또는 `CODEMAP_PORT=N`으로 데몬 포트 override (default 7878).
-
-## 다른 레포 가리키기
-
-```bash
-cat > .codemap/<workspace>.json <<EOF
-{
-  "workspace": "<name>",
+  "workspace": "be-fe-pair",
   "port": 7878,
   "repos": [
-    { "name": "<repo>", "path": "/abs/path/to/repo", "lang": "ts" }
+    { "name": "be", "path": "$(pwd)/fixtures/mini-be-fe-pair/be", "lang": "kotlin" },
+    { "name": "fe", "path": "$(pwd)/fixtures/mini-be-fe-pair/fe", "lang": "ts" }
   ]
 }
 EOF
-
-pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/<workspace>.json"
-# 브라우저: http://127.0.0.1:7878/viewer/?repo=<repo>
+pnpm --filter @codemap/server exec tsx src/main.ts --workspace "$(pwd)/.codemap/pair.json"
 ```
 
-## 뷰어 개발 모드 (Vite dev server)
+브라우저: `http://127.0.0.1:7878/viewer/?repo=fe` (또는 `?repo=be`). FE 파일의 `fetch('/api/pets')` 호출은 BE의 `@GetMapping("/api/pets")`와 연결되어 우측 디테일 패널에 "Cross-repo edges" 섹션으로 표시됩니다.
 
-```bash
-pnpm --filter @codemap/viewer dev
-# http://localhost:5173/viewer/  (Vite가 /api 와 /ws를 7878로 프록시)
-```
+추가 엔드포인트:
+- `http://127.0.0.1:7878/api/cross-repo` — 전체 엣지 JSON
+- `http://127.0.0.1:7878/api/cross-repo?repo=fe` — fe 레포가 한쪽에 포함된 엣지만
+
+## CLI / MCP / 기타 엔드포인트
+
+CLI (`status`, `ls`, `goto`)와 Claude Code MCP 등록 (`view_symbol`, `goto_definition`) 사용 방법은 M5 README와 동일. 설계: `docs/superpowers/specs/2026-05-12-codemap-design.md`.
 
 ## 다음 단계
 
 - 뷰어 디테일 패널에 파일 변경 diff hunk 표시
-- M6 Cross-repo linker (BE↔FE 엣지)
-- M7 배포 (단일 바이너리로 `codemap`/`codemap-mcp` 명령 노출)
-
-설계: `docs/superpowers/specs/2026-05-12-codemap-design.md`
+- M7 배포 (단일 바이너리)
