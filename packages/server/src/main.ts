@@ -5,7 +5,10 @@ import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GraphStore } from '@codemap/core';
+import type { FileDiff } from '@codemap/core';
 import { loadConfig } from './config.js';
+import { SourceCache } from './source-cache.js';
+import { computeFileDiff } from './diff-compute.js';
 import { indexRepoBootstrap } from './indexer/index.js';
 import { incrementalIndex } from './indexer/incremental.js';
 import { walkRepo } from './indexer/walk.js';
@@ -64,11 +67,16 @@ async function main(): Promise<void> {
     }, 'indexed repo');
   }
 
+  // Always populate the SourceCache at bootstrap — diff display + cross-repo linker share it.
+  const sourceCache = new SourceCache();
+  const bootstrapRawFiles = await loadRawFiles(config);
+  for (const f of bootstrapRawFiles) sourceCache.set(f.repo, f.file, f.source);
+  log.info({ files: bootstrapRawFiles.length }, 'source cache populated');
+
   // Cross-repo linker — fold in BE↔FE edges. Honors `crossRepo.enabled: false`.
   const crossRepoEnabled = config.crossRepo?.enabled !== false;
   if (crossRepoEnabled) {
-    const rawFiles = await loadRawFiles(config);
-    const edges = findCrossRepoEdges(rawFiles);
+    const edges = findCrossRepoEdges(bootstrapRawFiles);
     store.setEdges(edges);
     log.info({ edges: edges.length }, 'cross-repo linker');
   } else {
@@ -89,19 +97,40 @@ async function main(): Promise<void> {
       const repo = config.repos.find((r) => r.name === batch.repo);
       if (!repo) return;
       try {
+        // Compute file diffs by comparing new disk content against cache (old).
+        const diffs: FileDiff[] = [];
+        for (const rel of batch.changed) {
+          let newSource: string;
+          try {
+            newSource = await readFile(join(repo.path, rel), 'utf8');
+          } catch {
+            continue;
+          }
+          const oldSource = sourceCache.get(repo.name, rel);
+          const fd = computeFileDiff(repo.name, rel, oldSource, newSource);
+          if (fd.hunks.length > 0) diffs.push(fd);
+          sourceCache.set(repo.name, rel, newSource);
+        }
+        for (const rel of batch.removed) {
+          sourceCache.delete(repo.name, rel);
+        }
+
         const patch = await incrementalIndex(repo, store, batch.changed, batch.removed);
         store.applyPatch(patch);
-        broadcaster.broadcast({ type: 'patch', patch });
+        broadcaster.broadcast({ type: 'patch', patch, diffs });
         log.info({
           repo: batch.repo,
           changed: batch.changed.length,
           removed: batch.removed.length,
           addedSymbols: patch.addedOrUpdated.symbols.length,
           removedSymbols: patch.removed.symbols.length,
+          diffs: diffs.length,
         }, 'incremental patch');
-        // Recompute cross-repo edges on every batch (cheap for v1 workspaces).
+
+        // Recompute cross-repo edges from the cache (cheap — no fs re-walk).
         if (crossRepoEnabled) {
-          const refreshed = findCrossRepoEdges(await loadRawFiles(config));
+          const repoFiles = config.repos.flatMap((r) => sourceCache.rawFilesForRepo(r.name, r.lang));
+          const refreshed = findCrossRepoEdges(repoFiles);
           store.setEdges(refreshed);
           log.info({ edges: refreshed.length }, 'cross-repo refresh');
         }
