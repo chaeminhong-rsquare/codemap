@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { gotoDefinitionTool } from '../tools/goto-definition.js';
+import { DaemonError } from '../client.js';
 import type { CodeSymbol, DaemonClient, SourceResponse } from '../client.js';
 
 function client({
@@ -38,5 +39,16 @@ describe('gotoDefinitionTool', () => {
     expect(gotoDefinitionTool.name).toBe('goto_definition');
     expect(gotoDefinitionTool.inputSchema.properties?.query?.type).toBe('string');
     expect(gotoDefinitionTool.inputSchema.required).toContain('query');
+  });
+
+  it('propagates DaemonError when source fetch fails after a successful focus', async () => {
+    const failing: DaemonClient = {
+      focus: async (query) => ({
+        query,
+        candidates: [{ id: 'a', repo: 'r', name: 'User', kind: 'class', file: 'src/u.ts', line: 1, endLine: 5 }],
+      }),
+      source: async () => { throw new DaemonError('boom — daemon vanished'); },
+    };
+    await expect(gotoDefinitionTool.run(failing, { query: 'User' })).rejects.toBeInstanceOf(DaemonError);
   });
 });

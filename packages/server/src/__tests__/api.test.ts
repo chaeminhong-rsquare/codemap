@@ -152,4 +152,12 @@ describe('HTTP API', () => {
     const res = await app.request('/api/source?id=does-not-exist');
     expect(res.status).toBe(404);
   });
+
+  it('GET /api/source returns 503 when getRepoPath is unavailable for the symbol', async () => {
+    // The seeded symbol 's1' belongs to repo 'manage', but getRepoPath returns
+    // undefined for it — exercising the "feature off / repo path missing" branch.
+    const app = buildApp({ store: seededStore(), workspace: 'demo', getRepoPath: () => undefined });
+    const res = await app.request('/api/source?id=s1');
+    expect(res.status).toBe(503);
+  });
 });
