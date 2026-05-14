@@ -19,6 +19,11 @@ import { createBroadcaster } from './ws.js';
 
 const log = pino({ level: process.env.CODEMAP_LOG_LEVEL ?? 'info' });
 
+const LANG_EXT: Record<'ts' | 'kotlin', RegExp> = {
+  ts: /\.tsx?$/,
+  kotlin: /\.kt$/,
+};
+
 function parseArgs(argv: string[]): { workspace: string; port?: number } {
   const out: { workspace?: string; port?: number } = {};
   for (let i = 0; i < argv.length; i++) {
@@ -115,7 +120,13 @@ async function main(): Promise<void> {
           sourceCache.delete(repo.name, rel);
         }
 
-        const patch = await incrementalIndex(repo, store, batch.changed, batch.removed);
+        // Diff computation runs on every changed file (loop above). Symbol
+        // indexing is language-scoped — feed incrementalIndex only the files
+        // whose extension matches this repo's lang.
+        const langRe = LANG_EXT[repo.lang];
+        const langChanged = batch.changed.filter((rel) => langRe.test(rel));
+        const langRemoved = batch.removed.filter((rel) => langRe.test(rel));
+        const patch = await incrementalIndex(repo, store, langChanged, langRemoved);
         store.applyPatch(patch);
         broadcaster.broadcast({ type: 'patch', patch, diffs });
         log.info({
