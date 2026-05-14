@@ -49,11 +49,22 @@ describe('incrementalIndex', () => {
     void root;
   });
 
-  it('skips kotlin repos (M1 deferral)', async () => {
-    const repo: RepoConfig = { name: 'k', path: '/tmp/ignored', lang: 'kotlin' };
+  it('handles kotlin repos via indexKotlin', async () => {
+    // Use the mini-kotlin fixture: a single Kotlin file with UsersController class.
+    const repo: RepoConfig = {
+      name: 'be',
+      path: new URL('../../../../fixtures/mini-kotlin', import.meta.url).pathname,
+      lang: 'kotlin',
+    };
     const store = new GraphStore();
-    const patch = await incrementalIndex(repo, store, ['Foo.kt'], []);
+    const bootstrap = await indexRepoBootstrap(repo);
+    store.applyPatch(bootstrap);
+
+    // No file changed/removed -> patch is empty addedOrUpdated/removed.
+    const patch = await incrementalIndex(repo, store, [], []);
     expect(patch.addedOrUpdated.files).toEqual([]);
     expect(patch.removed.files).toEqual([]);
+    // Bootstrap should have indexed the controller class.
+    expect(bootstrap.addedOrUpdated.symbols.some((s) => s.name === 'UsersController')).toBe(true);
   });
 });

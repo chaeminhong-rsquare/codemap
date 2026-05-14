@@ -4,11 +4,11 @@ import { GraphStore } from '@codemap/core';
 import type { GraphPatch, CodeSymbol, FileNode } from '@codemap/core';
 import type { RepoConfig } from '../config.js';
 import { indexTypeScript } from './typescript.js';
+import { indexKotlin } from './kotlin.js';
 
-const EMPTY: GraphPatch = {
-  repo: '',
-  addedOrUpdated: { files: [], symbols: [] },
-  removed: { files: [], symbols: [] },
+const LANG_INDEXER: Record<'ts' | 'kotlin', (repo: string, file: string, source: string) => CodeSymbol[]> = {
+  ts: indexTypeScript,
+  kotlin: indexKotlin,
 };
 
 export async function incrementalIndex(
@@ -17,9 +17,7 @@ export async function incrementalIndex(
   changed: readonly string[],
   removed: readonly string[],
 ): Promise<GraphPatch> {
-  if (repo.lang !== 'ts') {
-    return { ...EMPTY, repo: repo.name };
-  }
+  const indexer = LANG_INDEXER[repo.lang];
 
   const addedFiles: FileNode[] = [];
   const addedSymbols: CodeSymbol[] = [];
@@ -31,12 +29,11 @@ export async function incrementalIndex(
     try {
       source = await readFile(abs, 'utf8');
     } catch {
-      // File became unreadable between event and read — treat as removed.
       const oldIds = store.getSymbolIdsForFile(repo.name, rel);
       if (oldIds.length > 0) removedSymbolIds.push(...oldIds);
       continue;
     }
-    const newSymbols = indexTypeScript(repo.name, rel, source);
+    const newSymbols = indexer(repo.name, rel, source);
     const newIds = new Set(newSymbols.map((s) => s.id));
     const oldIds = store.getSymbolIdsForFile(repo.name, rel);
     for (const id of oldIds) {
