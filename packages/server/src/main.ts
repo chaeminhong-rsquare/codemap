@@ -64,11 +64,16 @@ async function main(): Promise<void> {
     }, 'indexed repo');
   }
 
-  // Cross-repo linker — fold in BE↔FE edges.
-  const rawFiles = await loadRawFiles(config);
-  const edges = findCrossRepoEdges(rawFiles);
-  store.setEdges(edges);
-  log.info({ edges: edges.length }, 'cross-repo linker');
+  // Cross-repo linker — fold in BE↔FE edges. Honors `crossRepo.enabled: false`.
+  const crossRepoEnabled = config.crossRepo?.enabled !== false;
+  if (crossRepoEnabled) {
+    const rawFiles = await loadRawFiles(config);
+    const edges = findCrossRepoEdges(rawFiles);
+    store.setEdges(edges);
+    log.info({ edges: edges.length }, 'cross-repo linker');
+  } else {
+    log.info('cross-repo disabled via config');
+  }
 
   const broadcaster = createBroadcaster();
   const app = buildApp({
@@ -95,9 +100,11 @@ async function main(): Promise<void> {
           removedSymbols: patch.removed.symbols.length,
         }, 'incremental patch');
         // Recompute cross-repo edges on every batch (cheap for v1 workspaces).
-        const refreshed = findCrossRepoEdges(await loadRawFiles(config));
-        store.setEdges(refreshed);
-        log.info({ edges: refreshed.length }, 'cross-repo refresh');
+        if (crossRepoEnabled) {
+          const refreshed = findCrossRepoEdges(await loadRawFiles(config));
+          store.setEdges(refreshed);
+          log.info({ edges: refreshed.length }, 'cross-repo refresh');
+        }
       } catch (err) {
         log.error({ err, repo: batch.repo }, 'incremental index failed');
       }
