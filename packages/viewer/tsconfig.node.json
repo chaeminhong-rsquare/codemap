@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowSyntheticDefaultImports": true,
+    "noEmit": false,
+    "outDir": "dist-node",
+    "rootDir": "."
+  },
+  "include": ["vite.config.ts"]
+}

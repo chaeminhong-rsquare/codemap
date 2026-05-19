@@ -1,0 +1,37 @@
+{
+  "name": "@codemap/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/main.ts",
+  "bin": {
+    "codemap-server": "./src/main.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@codemap/core": "workspace:*",
+    "hono": "^4.5.0",
+    "@hono/node-server": "^1.12.0",
+    "zod": "^3.23.0",
+    "pino": "^9.3.0",
+    "tree-sitter": "^0.21.1",
+    "tree-sitter-typescript": "^0.23.0",
+    "tree-sitter-kotlin": "^0.3.0",
+    "tinyglobby": "^0.2.0",
+    "chokidar": "^3.6.0",
+    "ws": "^8.18.0",
+    "diff": "^5.2.0",
+    "picomatch": "^4.0.0",
+    "ignore": "^5.3.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "@types/node": "^20.14.0",
+    "@types/ws": "^8.5.10",
+    "@types/diff": "^5.2.0",
+    "@types/picomatch": "^3.0.0"
+  }
+}
