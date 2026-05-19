@@ -1,11 +1,19 @@
 import chokidar, { type FSWatcher } from 'chokidar';
-import { relative } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
+import picomatch from 'picomatch';
+import type { Ignore } from 'ignore';
+import { loadGitignoreMatcher } from './gitignore.js';
 
 export interface WatchedRepo {
   name: string;
   path: string;
   lang: 'ts' | 'kotlin';
   exclude?: string[];
+  /**
+   * When true, the root `.gitignore` (if any) is layered on top of the
+   * explicit `exclude` globs. Events matching the gitignore are dropped.
+   */
+  gitignore?: boolean;
 }
 
 export interface WatchBatch {
@@ -27,7 +35,48 @@ const DEFAULT_EXCLUDE = [
   '**/build/**',
   '**/dist/**',
   '**/.git/**',
+  '**/.worktrees/**',
 ];
+
+/**
+ * Build a chokidar `ignored` matcher that evaluates exclude globs against
+ * paths *relative to the watch root*, matching the semantics of the
+ * bootstrap walker (tinyglobby with cwd). Without this, chokidar would match
+ * absolute paths — so a watcher root sitting inside `.worktrees/` (for
+ * example) combined with `**\/.worktrees/**` in `exclude` silently muzzles
+ * every event because the absolute path always contains the ancestor dir.
+ *
+ * Absolute or `..`-anchored globs (rare, but valid) pass through untouched.
+ */
+function buildIgnoredMatcher(
+  root: string,
+  exclude: string[],
+  gitignoreMatcher: Ignore | null,
+): (absPath: string) => boolean {
+  const relGlobs: string[] = [];
+  const absGlobs: string[] = [];
+  for (const g of exclude) {
+    if (isAbsolute(g) || g.startsWith('..')) absGlobs.push(g);
+    else relGlobs.push(g);
+  }
+  const relMatch = relGlobs.length
+    ? picomatch(relGlobs, { dot: true, basename: false })
+    : null;
+  const absMatch = absGlobs.length
+    ? picomatch(absGlobs, { dot: true, basename: false })
+    : null;
+
+  return (absPath: string): boolean => {
+    if (absMatch && absMatch(absPath)) return true;
+    const rel = relative(root, absPath);
+    if (rel === '' || rel.startsWith('..')) return false;
+    // picomatch + the `ignore` library both expect forward-slash paths.
+    const normalized = sep === '/' ? rel : rel.split(sep).join('/');
+    if (relMatch && relMatch(normalized)) return true;
+    if (gitignoreMatcher && gitignoreMatcher.ignores(normalized)) return true;
+    return false;
+  };
+}
 
 export class Watcher {
   private debounceMs: number;
@@ -42,7 +91,8 @@ export class Watcher {
   }
 
   async add(repo: WatchedRepo): Promise<void> {
-    const ignored = repo.exclude ?? DEFAULT_EXCLUDE;
+    const gitignoreMatcher = repo.gitignore ? await loadGitignoreMatcher(repo.path) : null;
+    const ignored = buildIgnoredMatcher(repo.path, repo.exclude ?? DEFAULT_EXCLUDE, gitignoreMatcher);
     const w = chokidar.watch(repo.path, {
       ignored,
       persistent: true,

@@ -5,6 +5,14 @@ interface Props {
   edges: CrossRepoEdge[];
 }
 
+function jumpUrl(repo: string, file: string, line: number): string {
+  const params = new URLSearchParams();
+  params.set('repo', repo);
+  params.set('file', file);
+  params.set('line', String(line));
+  return `${window.location.pathname}?${params.toString()}`;
+}
+
 export function CrossRepoEdges(props: Props) {
   const relevant = props.edges.filter(
     (e) => (e.fe.repo === props.symbol.repo && e.fe.file === props.symbol.file)
@@ -28,10 +36,22 @@ export function CrossRepoEdges(props: Props) {
           const methodBadge = e.be.method;
           return (
             <li key={`${i}-${e.fe.file}-${e.be.file}`}>
-              <code>{left.repo}/{left.file}:{left.line}</code>
+              <a
+                className="edge-target current"
+                href={jumpUrl(left.repo, left.file, left.line)}
+                title={`${left.repo}/${left.file}:${left.line}`}
+              >
+                {left.repo}/{left.file}:{left.line}
+              </a>
               <span className="muted">{arrow}</span>
               <span className={`badge badge-method`}>{methodBadge}</span>
-              <code>{right.repo}/{right.file}:{right.line}</code>
+              <a
+                className="edge-target other"
+                href={jumpUrl(right.repo, right.file, right.line)}
+                title={`${right.repo}/${right.file}:${right.line}`}
+              >
+                {right.repo}/{right.file}:{right.line}
+              </a>
               <span className="muted">· {e.fe.path}</span>
             </li>
           );

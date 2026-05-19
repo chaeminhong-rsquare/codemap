@@ -63,6 +63,124 @@ describe('findCrossRepoEdges', () => {
     expect(findCrossRepoEdges([fe, be])).toEqual([]);
   });
 
+  it('matches axios calls against Kotlin endpoints', () => {
+    const fe: RawFile = {
+      repo: 'manage-fe',
+      file: 'src/api.ts',
+      lang: 'ts',
+      source: `
+        import axios from 'axios';
+        export const getUser = (id: number) => axios.get('/api/users');
+        export const createPet = (name: string) => axios.post("/api/pets", { name });
+      `,
+    };
+    const edges = findCrossRepoEdges([fe, BE_FILE]);
+    const users = edges.find((e) => e.fe.path === '/api/users');
+    const pets = edges.find((e) => e.fe.path === '/api/pets');
+    expect(users).toBeDefined();
+    expect(users!.be.method).toBe('GET');
+    expect(pets).toBeDefined();
+    expect(pets!.be.method).toBe('POST');
+  });
+
+  it('matches FE fetch to a nestjs TS controller', () => {
+    const fe: RawFile = {
+      repo: 'web',
+      file: 'src/orders.ts',
+      lang: 'ts',
+      source: `fetch('/api/orders');`,
+    };
+    const be: RawFile = {
+      repo: 'api',
+      file: 'src/orders.controller.ts',
+      lang: 'ts',
+      source: `
+        import { Controller, Get } from '@nestjs/common';
+        @Controller()
+        export class OrdersController {
+          @Get('/api/orders')
+          list() { return []; }
+        }
+      `,
+    };
+    const edges = findCrossRepoEdges([fe, be]);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]!.fe.repo).toBe('web');
+    expect(edges[0]!.be.repo).toBe('api');
+    expect(edges[0]!.be.method).toBe('GET');
+  });
+
+  it('matches FE fetch to an express TS route', () => {
+    const fe: RawFile = {
+      repo: 'web', file: 'src/foo.ts', lang: 'ts',
+      source: `fetch('/api/foo');`,
+    };
+    const be: RawFile = {
+      repo: 'api', file: 'src/server.ts', lang: 'ts',
+      source: `
+        import express from 'express';
+        const app = express();
+        app.get('/api/foo', (req, res) => res.json({}));
+        const router = express.Router();
+        router.post("/api/bar", handler);
+      `,
+    };
+    const edges = findCrossRepoEdges([fe, be]);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]!.be.method).toBe('GET');
+  });
+
+  it('prefixes method paths with a class-level @RequestMapping base', () => {
+    // FE uses the same `{id}` placeholder literal as the BE annotation so v1
+    // (no path-parameter normalisation) still produces the edge.
+    const fe: RawFile = {
+      repo: 'manage-fe', file: 'src/buildings.ts', lang: 'ts',
+      source: `
+        fetch('/api/buildings/{id}');
+        fetch('/api/buildings');
+      `,
+    };
+    const be: RawFile = {
+      repo: 'manage', file: 'BldController.kt', lang: 'kotlin',
+      source: `
+        @RestController
+        @RequestMapping("/api/buildings")
+        class BldController {
+            @GetMapping("/{id}")
+            fun get(@PathVariable id: Long) {}
+
+            @PostMapping
+            fun create() {}
+        }
+      `,
+    };
+    const edges = findCrossRepoEdges([fe, be]);
+
+    // Class base + method path concat:
+    const byId = edges.find((e) => e.fe.path === '/api/buildings/{id}');
+    expect(byId).toBeDefined();
+    expect(byId!.be.path).toBe('/api/buildings/{id}');
+    expect(byId!.be.method).toBe('GET');
+
+    // Bare `@PostMapping` expands to just the class base.
+    const create = edges.find((e) => e.fe.path === '/api/buildings');
+    expect(create).toBeDefined();
+    expect(create!.be.path).toBe('/api/buildings');
+    expect(create!.be.method).toBe('POST');
+
+    // The class-level @RequestMapping itself should NOT have produced an
+    // endpoint of its own — only the methods inside should.
+    const annotations = edges.filter((e) => e.fe.path === '/api/buildings');
+    expect(annotations).toHaveLength(1);
+  });
+
+  it('does not pair two FE-side files as an edge', () => {
+    // Both files are FE: nothing should match (no BE endpoint defined).
+    const a: RawFile = { repo: 'fe1', file: 'a.ts', lang: 'ts', source: `fetch('/x');` };
+    const b: RawFile = { repo: 'fe2', file: 'b.ts', lang: 'ts', source: `fetch('/x');` };
+    expect(findCrossRepoEdges([a, b])).toEqual([]);
+  });
+
   it('ignores template literals and dynamic URLs (v1 limitation)', () => {
     const fe: RawFile = {
       repo: 'fe', file: 'src/u.ts', lang: 'ts',

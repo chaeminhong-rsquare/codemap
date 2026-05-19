@@ -1,6 +1,8 @@
-import type { CodeSymbol, CrossRepoEdge, FileDiff } from '../api.js';
+import { useState } from 'react';
+import type { CodeSymbol, CrossRepoEdge, FileDiff, RepoSelector } from '../api.js';
 import { CrossRepoEdges } from './CrossRepoEdges.js';
 import { DiffHunks } from './DiffHunks.js';
+import { FileChanges } from './FileChanges.js';
 
 export interface HistoryNavProps {
   length: number;
@@ -14,10 +16,13 @@ export interface HistoryNavProps {
 
 interface DetailProps {
   symbol: CodeSymbol | null;
+  selector: RepoSelector | null;
   edges: CrossRepoEdge[];
   diffs: FileDiff[];
   history: HistoryNavProps;
 }
+
+type Mode = 'changes' | 'trigger';
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -46,6 +51,8 @@ function HistoryNav(props: HistoryNavProps) {
 }
 
 export function Detail(props: DetailProps) {
+  const [mode, setMode] = useState<Mode>('changes');
+
   if (!props.symbol) {
     if (props.history.length === 0) {
       return (
@@ -65,6 +72,7 @@ export function Detail(props: DetailProps) {
       </div>
     );
   }
+
   const s = props.symbol;
   const fileSegments = [s.repo, ...s.file.split('/')];
   return (
@@ -81,22 +89,48 @@ export function Detail(props: DetailProps) {
         <h2>{s.name}</h2>
         <span className="kind-line">{s.kind} · L{s.line}–{s.endLine}</span>
         <span style={{ flex: 1 }} />
-        <HistoryNav {...props.history} />
+        <div className="mode-tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={mode === 'changes'}
+            className={`mode-tab${mode === 'changes' ? ' active' : ''}`}
+            onClick={() => setMode('changes')}
+          >
+            파일 변경
+          </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'trigger'}
+            className={`mode-tab${mode === 'trigger' ? ' active' : ''}`}
+            onClick={() => setMode('trigger')}
+          >
+            트리거
+          </button>
+        </div>
       </div>
-      <dl>
-        <dt>kind</dt>
-        <dd><span className={`badge badge-${s.kind}`}>{s.kind}</span></dd>
-        <dt>repo</dt>
-        <dd>{s.repo}</dd>
-        <dt>file</dt>
-        <dd><code>{s.file}</code></dd>
-        <dt>lines</dt>
-        <dd>{s.line}–{s.endLine}</dd>
-        <dt>id</dt>
-        <dd><code className="symbol-id">{s.id}</code></dd>
-      </dl>
-      <CrossRepoEdges symbol={s} edges={props.edges} />
-      <DiffHunks symbol={s} diffs={props.diffs} />
+      {mode === 'changes' && props.selector ? (
+        <FileChanges selector={props.selector} symbol={s} />
+      ) : (
+        <>
+          <dl>
+            <dt>kind</dt>
+            <dd><span className={`badge badge-${s.kind}`}>{s.kind}</span></dd>
+            <dt>repo</dt>
+            <dd>{s.repo}</dd>
+            <dt>file</dt>
+            <dd><code>{s.file}</code></dd>
+            <dt>lines</dt>
+            <dd>{s.line}–{s.endLine}</dd>
+          </dl>
+          <CrossRepoEdges symbol={s} edges={props.edges} />
+          <div className="trigger-bar">
+            <span className="trigger-label">live trigger</span>
+            <span style={{ flex: 1 }} />
+            <HistoryNav {...props.history} />
+          </div>
+          <DiffHunks symbol={s} diffs={props.diffs} />
+        </>
+      )}
     </div>
   );
 }

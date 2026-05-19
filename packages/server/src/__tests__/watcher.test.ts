@@ -75,6 +75,83 @@ describe('Watcher', () => {
     expect(removedPaths).toContain('src/a.ts');
   });
 
+  it('treats exclude globs as cwd-relative so ancestor dir names do not muzzle the watcher', async () => {
+    // Regression: chokidar matches `ignored` against absolute paths. If the
+    // watcher root sits inside a directory whose name matches one of the
+    // exclude globs (e.g. `.worktrees/foo` with exclude `**/.worktrees/**`),
+    // every event would be silently dropped. Walker uses cwd-relative
+    // matching so it indexes fine — leading to "tree loads, edits ignored".
+    const parent = await mkdtemp(join(tmpdir(), 'codemap-watch-ws-'));
+    const root = join(parent, '.worktrees', 'repo');
+    await mkdir(join(root, 'src'), { recursive: true });
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 1;');
+
+    const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
+    await watcher.add({
+      name: 'r',
+      path: root,
+      lang: 'ts',
+      exclude: ['**/node_modules/**', '**/.worktrees/**'],
+    });
+    await wait(300);
+
+    events.length = 0;
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 2;');
+    await wait(400);
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.flatMap((e) => e.changed)).toContain('src/a.ts');
+  });
+
+  it('still applies exclude globs relative to the watch root', async () => {
+    const root = await setupRepo();
+    await mkdir(join(root, 'dist'), { recursive: true });
+    await writeFile(join(root, 'dist', 'bundle.js'), '// initial');
+
+    const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
+    await watcher.add({
+      name: 'r',
+      path: root,
+      lang: 'ts',
+      exclude: ['**/node_modules/**', '**/dist/**'],
+    });
+    await wait(300);
+
+    events.length = 0;
+    await writeFile(join(root, 'dist', 'bundle.js'), '// changed');
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 2;');
+    await wait(400);
+
+    const changed = events.flatMap((e) => e.changed);
+    expect(changed).toContain('src/a.ts');
+    expect(changed).not.toContain('dist/bundle.js');
+  });
+
+  it('drops events for files matched by .gitignore when gitignore: true', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'codemap-watch-gi-'));
+    await mkdir(join(root, 'src'), { recursive: true });
+    await mkdir(join(root, 'src', 'gen'), { recursive: true });
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 1;');
+    await writeFile(join(root, 'src', 'gen', 'auto.ts'), 'export const z = 0;');
+    await writeFile(join(root, '.gitignore'), 'src/gen/\n');
+
+    const events: Array<{ repo: string; changed: string[]; removed: string[] }> = [];
+    watcher = new Watcher({ debounceMs: 50, onBatch: (b) => { events.push(b); } });
+    await watcher.add({ name: 'r', path: root, lang: 'ts', gitignore: true });
+    await wait(300);
+
+    events.length = 0;
+    await writeFile(join(root, 'src', 'gen', 'auto.ts'), 'export const z = 99;');
+    await writeFile(join(root, 'src', 'a.ts'), 'export const a = 2;');
+    await wait(400);
+
+    const changed = events.flatMap((e) => e.changed);
+    expect(changed).toContain('src/a.ts');
+    expect(changed).not.toContain('src/gen/auto.ts');
+  });
+
   it('emits a batch when a non-code file (markdown) is modified', async () => {
     const root = await mkdtemp(join(tmpdir(), 'codemap-watch-md-'));
     await mkdir(join(root, 'src'), { recursive: true });

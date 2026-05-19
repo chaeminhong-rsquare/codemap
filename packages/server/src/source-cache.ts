@@ -1,4 +1,5 @@
 import type { RawFile } from './cross-repo.js';
+import { LANG_EXT } from './lang.js';
 
 export class SourceCache {
   // Key: `${repo}#${file}` → source string.
@@ -18,7 +19,7 @@ export class SourceCache {
 
   rawFilesForRepo(repo: string, lang: 'ts' | 'kotlin'): RawFile[] {
     const prefix = `${repo}#`;
-    const extRe = lang === 'ts' ? /\.tsx?$/ : /\.kt$/;
+    const extRe = LANG_EXT[lang];
     const out: RawFile[] = [];
     for (const [key, source] of this.byKey) {
       if (!key.startsWith(prefix)) continue;

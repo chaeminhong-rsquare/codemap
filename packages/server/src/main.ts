@@ -6,49 +6,52 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GraphStore } from '@codemap/core';
 import type { FileDiff } from '@codemap/core';
-import { loadConfig } from './config.js';
+import { loadConfig, type RepoConfig } from './config.js';
 import { SourceCache } from './source-cache.js';
 import { computeFileDiff } from './diff-compute.js';
 import { indexRepoBootstrap } from './indexer/index.js';
 import { incrementalIndex } from './indexer/incremental.js';
 import { walkRepo } from './indexer/walk.js';
 import { findCrossRepoEdges, type RawFile } from './cross-repo.js';
-import { buildApp } from './api.js';
+import { buildApp, type AttachedRepo } from './api.js';
 import { Watcher } from './watcher.js';
 import { createBroadcaster } from './ws.js';
+import { EphemeralRegistry } from './ephemeral.js';
+import { LANG_EXT } from './lang.js';
 
 const log = pino({ level: process.env.CODEMAP_LOG_LEVEL ?? 'info' });
 
-const LANG_EXT: Record<'ts' | 'kotlin', RegExp> = {
-  ts: /\.tsx?$/,
-  kotlin: /\.kt$/,
-};
-
-function parseArgs(argv: string[]): { workspace: string; port?: number } {
+function parseArgs(argv: string[]): { workspace?: string; port?: number } {
   const out: { workspace?: string; port?: number } = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--workspace') out.workspace = argv[++i];
     else if (a === '--port') out.port = Number(argv[++i]);
   }
-  if (!out.workspace) {
-    console.error('usage: codemap-server --workspace <path-to-codemap.config.json> [--port N]');
-    process.exit(2);
-  }
-  return out as { workspace: string; port?: number };
+  return out;
 }
 
-async function loadRawFiles(config: Awaited<ReturnType<typeof loadConfig>>): Promise<RawFile[]> {
+interface ManagedRepo extends RepoConfig {
+  /**
+   * Distinguishes ephemeral (path-mode) repos from config-declared ones for
+   * logging and future eviction policies. Behavior is identical otherwise.
+   */
+  ephemeral?: boolean;
+}
+
+async function loadRawFiles(repo: ManagedRepo): Promise<RawFile[]> {
+  const paths = await walkRepo(repo.path, repo.lang, {
+    include: repo.include,
+    exclude: repo.exclude,
+    gitignore: repo.ephemeral === true,
+  });
   const out: RawFile[] = [];
-  for (const repo of config.repos) {
-    const paths = await walkRepo(repo.path, repo.lang, { include: repo.include, exclude: repo.exclude });
-    for (const rel of paths) {
-      try {
-        const source = await readFile(join(repo.path, rel), 'utf8');
-        out.push({ repo: repo.name, file: rel, lang: repo.lang, source });
-      } catch {
-        // skip unreadable files
-      }
+  for (const rel of paths) {
+    try {
+      const source = await readFile(join(repo.path, rel), 'utf8');
+      out.push({ repo: repo.name, file: rel, lang: repo.lang, source });
+    } catch {
+      // skip unreadable
     }
   }
   return out;
@@ -56,53 +59,83 @@ async function loadRawFiles(config: Awaited<ReturnType<typeof loadConfig>>): Pro
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const config = await loadConfig(args.workspace);
-  const port = args.port ?? config.port;
+
+  // Workspace config is optional — when omitted, the daemon boots empty and
+  // relies entirely on path-mode (`?path=/abs/...`) for attaches.
+  const config = args.workspace ? await loadConfig(args.workspace) : null;
+  const port = args.port ?? config?.port ?? 7878;
+  const workspaceLabel = config?.workspace ?? 'ad-hoc';
+  const crossRepoEnabled = config?.crossRepo?.enabled !== false;
 
   const store = new GraphStore();
-  for (const repo of config.repos) {
-    const t0 = Date.now();
-    const patch = await indexRepoBootstrap(repo);
-    store.applyPatch(patch);
-    log.info({
-      repo: repo.name,
-      files: patch.addedOrUpdated.files.length,
-      symbols: patch.addedOrUpdated.symbols.length,
-      ms: Date.now() - t0,
-    }, 'indexed repo');
-  }
-
-  // Always populate the SourceCache at bootstrap — diff display + cross-repo linker share it.
   const sourceCache = new SourceCache();
-  const bootstrapRawFiles = await loadRawFiles(config);
-  for (const f of bootstrapRawFiles) sourceCache.set(f.repo, f.file, f.source);
-  log.info({ files: bootstrapRawFiles.length }, 'source cache populated');
-
-  // Cross-repo linker — fold in BE↔FE edges. Honors `crossRepo.enabled: false`.
-  const crossRepoEnabled = config.crossRepo?.enabled !== false;
-  if (crossRepoEnabled) {
-    const edges = findCrossRepoEdges(bootstrapRawFiles);
-    store.setEdges(edges);
-    log.info({ edges: edges.length }, 'cross-repo linker');
-  } else {
-    log.info('cross-repo disabled via config');
-  }
-
+  const ephemeralRegistry = new EphemeralRegistry();
+  // All repos currently managed by the daemon — config + ephemeral. Keyed
+  // by repo name. Used for diff routing, watcher batches, edge recompute.
+  const repos = new Map<string, ManagedRepo>();
   const broadcaster = createBroadcaster();
-  const app = buildApp({
-    store,
-    workspace: config.workspace,
-    broadcast: (msg) => broadcaster.broadcast(msg),
-    getRepoPath: (name) => config.repos.find((r) => r.name === name)?.path,
-  });
+
+  const recomputeEdges = (): void => {
+    if (!crossRepoEnabled) return;
+    const raw = [...repos.values()].flatMap((r) =>
+      sourceCache.rawFilesForRepo(r.name, r.lang),
+    );
+    const edges = findCrossRepoEdges(raw);
+    store.setEdges(edges);
+  };
+
+  // Concurrent attaches for the same repo name dedupe via the in-flight map
+  // so a burst of `?path=` requests triggers exactly one walk+index.
+  const inflight = new Map<string, Promise<ManagedRepo>>();
+  const attachRepo = async (repo: ManagedRepo): Promise<ManagedRepo> => {
+    const existing = repos.get(repo.name);
+    if (existing) return existing;
+    const cached = inflight.get(repo.name);
+    if (cached) return cached;
+
+    const p = (async () => {
+      const t0 = Date.now();
+      const patch = await indexRepoBootstrap(repo);
+      store.applyPatch(patch);
+
+      const rawFiles = await loadRawFiles(repo);
+      for (const f of rawFiles) sourceCache.set(f.repo, f.file, f.source);
+
+      await watcher.add({
+        name: repo.name,
+        path: repo.path,
+        lang: repo.lang,
+        exclude: repo.exclude,
+        gitignore: repo.ephemeral === true,
+      });
+
+      repos.set(repo.name, repo);
+      recomputeEdges();
+
+      log.info({
+        repo: repo.name,
+        path: repo.path,
+        files: patch.addedOrUpdated.files.length,
+        symbols: patch.addedOrUpdated.symbols.length,
+        ms: Date.now() - t0,
+        ephemeral: repo.ephemeral === true,
+      }, 'attached repo');
+      return repo;
+    })();
+    inflight.set(repo.name, p);
+    try {
+      return await p;
+    } finally {
+      inflight.delete(repo.name);
+    }
+  };
 
   const watcher = new Watcher({
     debounceMs: 200,
     onBatch: async (batch) => {
-      const repo = config.repos.find((r) => r.name === batch.repo);
+      const repo = repos.get(batch.repo);
       if (!repo) return;
       try {
-        // Compute file diffs by comparing new disk content against cache (old).
         const diffs: FileDiff[] = [];
         for (const rel of batch.changed) {
           let newSource: string;
@@ -120,9 +153,6 @@ async function main(): Promise<void> {
           sourceCache.delete(repo.name, rel);
         }
 
-        // Diff computation runs on every changed file (loop above). Symbol
-        // indexing is language-scoped — feed incrementalIndex only the files
-        // whose extension matches this repo's lang.
         const langRe = LANG_EXT[repo.lang];
         const langChanged = batch.changed.filter((rel) => langRe.test(rel));
         const langRemoved = batch.removed.filter((rel) => langRe.test(rel));
@@ -138,24 +168,43 @@ async function main(): Promise<void> {
           diffs: diffs.length,
         }, 'incremental patch');
 
-        // Recompute cross-repo edges from the cache (cheap — no fs re-walk).
-        if (crossRepoEnabled) {
-          const repoFiles = config.repos.flatMap((r) => sourceCache.rawFilesForRepo(r.name, r.lang));
-          const refreshed = findCrossRepoEdges(repoFiles);
-          store.setEdges(refreshed);
-          log.info({ edges: refreshed.length }, 'cross-repo refresh');
-        }
+        // Edges derive purely from source of lang files; a non-code change
+        // (README, config) can't alter them, so skip the full re-scan.
+        if (langChanged.length > 0 || langRemoved.length > 0) recomputeEdges();
       } catch (err) {
         log.error({ err, repo: batch.repo }, 'incremental index failed');
       }
     },
   });
-  for (const repo of config.repos) {
-    await watcher.add({ name: repo.name, path: repo.path, lang: repo.lang, exclude: repo.exclude });
+
+  const attachRepoByPath = async (path: string): Promise<AttachedRepo> => {
+    const entry = await ephemeralRegistry.attach(path);
+    await attachRepo({
+      name: entry.name,
+      path: entry.path,
+      lang: entry.lang,
+      ephemeral: true,
+    });
+    return { name: entry.name, path: entry.path, lang: entry.lang };
+  };
+
+  const app = buildApp({
+    store,
+    workspace: workspaceLabel,
+    broadcast: (msg) => broadcaster.broadcast(msg),
+    getRepoPath: (name) => repos.get(name)?.path,
+    attachRepoByPath,
+  });
+
+  // Bring up any config-declared repos eagerly.
+  if (config) {
+    for (const r of config.repos) {
+      await attachRepo({ ...r, ephemeral: false });
+    }
   }
 
   const server = serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
-    log.info({ port: info.port }, 'ready');
+    log.info({ port: info.port, mode: config ? 'config' : 'path-only' }, 'ready');
     console.log('ready');
   }) as Server;
   broadcaster.attachTo(server, '/ws');
